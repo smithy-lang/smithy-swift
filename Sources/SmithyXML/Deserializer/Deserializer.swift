@@ -14,6 +14,8 @@ import protocol Smithy.SmithyDocument
 import class Smithy.TimestampFormatTrait
 @_spi(SchemaBasedSerde)
 import class Smithy.XMLNameTrait
+import class SmithySerialization.BigDecimal
+import class SmithySerialization.BigInteger
 @_spi(SchemaBasedSerde)
 import class SmithySerialization.DefaultValueDeserializer
 @_spi(SchemaBasedSerde)
@@ -295,12 +297,22 @@ public final class Deserializer: ShapeDeserializer {
         try floatingPoint(schema)
     }
 
-    public func readBigInteger(_ schema: Schema) throws -> Int64 {
-        try integer(schema)
+    public func readBigInteger(_ schema: Schema) throws -> BigInteger {
+        let text = try trimmedText(schema)
+        do {
+            return try BigInteger(text)
+        } catch {
+            throw SerializerError("\(schema.id): \"\(text)\" is not a valid BigInteger")
+        }
     }
 
-    public func readBigDecimal(_ schema: Schema) throws -> Double {
-        try floatingPoint(schema)
+    public func readBigDecimal(_ schema: Schema) throws -> BigDecimal {
+        let text = try trimmedText(schema)
+        do {
+            return try BigDecimal(text)
+        } catch {
+            throw SerializerError("\(schema.id): \"\(text)\" is not a valid BigDecimal")
+        }
     }
 
     public func readString(_ schema: Schema) throws -> String {

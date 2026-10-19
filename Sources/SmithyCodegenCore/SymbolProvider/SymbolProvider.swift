@@ -66,13 +66,16 @@ public struct SymbolProvider {
             return "Swift.Int8"
         case .short:
             return "Swift.Int16"
-        case .integer, .long, .bigInteger:
-            // BigInteger matches the Swift type used for it in models, which are rendered by the Kotlin codegen.
+        case .integer, .long:
             return "Swift.Int"
+        case .bigInteger:
+            return "AwsCommonRuntimeKit.BigInteger"
         case .float:
             return "Swift.Float"
-        case .double, .bigDecimal:
+        case .double:
             return "Swift.Double"
+        case .bigDecimal:
+            return "AwsCommonRuntimeKit.BigDecimal"
         case .blob:
             if shape.hasTrait(StreamingTrait.self) {
                 return "Smithy.ByteStream"

@@ -15,6 +15,10 @@ import class Smithy.TimestampFormatTrait
 @_spi(SchemaBasedSerde)
 import class Smithy.XMLFlattenedTrait
 @_spi(SchemaBasedSerde)
+import class SmithySerialization.BigDecimal
+@_spi(SchemaBasedSerde)
+import class SmithySerialization.BigInteger
+@_spi(SchemaBasedSerde)
 import protocol SmithySerialization.SerializableStruct
 @_spi(SchemaBasedSerde)
 import struct SmithySerialization.SerializerError
@@ -198,12 +202,12 @@ public final class Serializer: ShapeSerializer {
         try writeFloatingPoint(schema, value)
     }
 
-    public func writeBigInteger(_ schema: Schema, _ value: Int64) throws {
-        try appendPair(schema, value: String(value))
+    public func writeBigInteger(_ schema: Schema, _ value: BigInteger) throws {
+        try appendPair(schema, value: try value.toString())
     }
 
-    public func writeBigDecimal(_ schema: Schema, _ value: Double) throws {
-        try writeFloatingPoint(schema, value)
+    public func writeBigDecimal(_ schema: Schema, _ value: BigDecimal) throws {
+        try appendPair(schema, value: try value.toString())
     }
 
     public func writeString(_ schema: Schema, _ value: String) throws {
