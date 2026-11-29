@@ -233,6 +233,7 @@ let package = Package(
                 .product(name: "SmithyStreams", package: "smithy-swift"),
                 .product(name: "SmithySerialization", package: "smithy-swift"),
                 .product(name: "ClientRuntime", package: "smithy-swift"),
+                testSDKProduct("HTTPPayload"),
                 testSDKProduct("RestJSON1Response"),
             ]
         ),
