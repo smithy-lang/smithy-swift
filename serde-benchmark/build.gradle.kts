@@ -42,7 +42,8 @@ fun makeProjections(): String {
         ),
         CodegenTest(
             "com.amazonaws.sdk.benchmark#AwsQueryDataPlane",
-            "SerdeBenchmarkAWSQuery"
+            "SerdeBenchmarkAWSQuery",
+            forceSchemaBased = true
         ),
         CodegenTest(
             "com.amazonaws.sdk.benchmark#AwsRestJsonDataPlane",
@@ -57,7 +58,8 @@ fun makeProjections(): String {
         ),
         CodegenTest(
             "com.amazonaws.sdk.benchmark#AwsRestXmlDataPlane",
-            "SerdeBenchmarkAWSRestXML"
+            "SerdeBenchmarkAWSRestXML",
+            forceSchemaBased = true
         ),
         CodegenTest(
             "com.amazonaws.sdk.benchmark#SmithyRpcV2CborDataPlane",
