@@ -11,8 +11,6 @@ import struct Foundation.Data
 public protocol Codec: Sendable {
     func makeSerializer() throws -> any ShapeSerializer
     func makeDeserializer(data: Data) throws -> any ShapeDeserializer
-    var emptyRequest: Data? { get }
-    var emptyResponse: Data? { get }
     var serializerMediaType: String? { get }
     var deserializerMediaType: String? { get }
 
@@ -26,8 +24,6 @@ public protocol Codec: Sendable {
 
 public extension Codec {
 
-    var emptyRequest: Data? { nil }
-    var emptyResponse: Data? { nil }
     var serializerMediaType: String? { nil }
     var deserializerMediaType: String? { nil }
     var writesPayloadWithMemberSchema: Bool { false }
