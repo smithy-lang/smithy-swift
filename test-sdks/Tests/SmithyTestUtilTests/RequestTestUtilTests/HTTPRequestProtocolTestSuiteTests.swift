@@ -8,6 +8,8 @@
 import Testing
 import Foundation
 import struct Smithy.URIQueryItem
+import enum Smithy.ByteStream
+import class SmithyStreams.BufferedStream
 import SmithyHTTPAPI
 @testable import SmithyTestUtil
 
@@ -86,6 +88,34 @@ struct HTTPRequestProtocolTestSuiteTests: HTTPRequestProtocolTestSuite {
         await withKnownIssue {
             try await assertRequest(actual, body: Data(#"{"b":2,"a":1}"#.utf8), bodyMediaType: "text/plain")
         }
+    }
+
+    // MARK: - Stream bodies
+
+    private func closedStream(_ string: String) -> ByteStream {
+        .stream(BufferedStream(data: Data(string.utf8), isClosed: true))
+    }
+
+    @Test
+    func unreadUnseekableStreamBodyIsComparedByContents() async throws {
+        // Same length, different bytes; the actual stream has not been read yet.
+        let expected = closedStream(#"{"a":1}"#)
+        let actual = closedStream(#"{"a":2}"#)
+        await withKnownIssue {
+            try await HTTPRequestTestSupport.assertEqualHttpBodies(
+                expected: expected, actual: actual, contentType: .json, reporter: .swiftTesting(#_sourceLocation)
+            )
+        }
+    }
+
+    @Test
+    func alreadyReadUnseekableStreamBodyIsComparedByLength() async throws {
+        let expected = closedStream(#"{"a":1}"#)
+        let actual = closedStream(#"{"a":2}"#)
+        _ = try await actual.readData() // Simulates the stream being consumed, e.g. by a signer.
+        try await HTTPRequestTestSupport.assertEqualHttpBodies(
+            expected: expected, actual: actual, contentType: .json, reporter: .swiftTesting(#_sourceLocation)
+        )
     }
 
     // MARK: - captureRequest

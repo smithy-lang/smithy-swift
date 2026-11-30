@@ -143,17 +143,17 @@ enum HTTPRequestTestSupport {
         contentType: HTTPBodyContentType,
         reporter: TestFailureReporter
     ) async throws {
-        let expectedData = try await expected.readData()
-        let actualData = try await actual.readData()
-
-        // Unseekable streams may have already been read by Signer middleware and cannot be read again
-        // Compare stream lengths if ByteStream is a .stream and actualData is nil
+        // Unseekable streams may have already been read by Signer middleware and cannot be read again.
+        // Check for this before reading the actual stream, since reading it would always make it look already-read.
         if checkStreamLengthEqualityIfUnseekableActualStreamHasBeenRead(
             expected: expected, actual: actual, reporter: reporter
         ) {
             // Stream lengths were checked and comparing data will result in failure due to above conditions
             return
         }
+
+        let expectedData = try await expected.readData()
+        let actualData = try await actual.readData()
 
         compareData(contentType: contentType, expectedData, actualData, reporter: reporter)
     }
