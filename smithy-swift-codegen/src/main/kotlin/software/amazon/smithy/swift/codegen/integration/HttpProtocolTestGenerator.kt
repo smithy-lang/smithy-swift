@@ -61,13 +61,8 @@ class HttpProtocolTestGenerator(
         val requestTestCases = filterProtocolTestCases(filterProtocolTestCasesByTags(tempTestCases))
         if (requestTestCases.isNotEmpty()) {
             val testClassName = "${operation.toUpperCamelCase()}RequestTest"
-            val filename = SDKFileUtils(ctx.settings).testsDirFilePath(testClassName)
-            ctx.delegator.useTestFileWriter(filename, ctx.settings.moduleName) { writer ->
+            ctx.useTestSuiteWriter(testClassName) { writer ->
                 LOGGER.fine("Generating request protocol test cases for ${operation.id}")
-                writer.addImport(SwiftDependency.CLIENT_RUNTIME.target)
-                writer.addImport(ctx.settings.moduleName, true)
-                writer.addImport(SwiftDependency.SMITHY_TEST_UTIL.target)
-                writer.addImport(SwiftDependency.XCTest.target)
                 requestTestBuilder
                     .ctx(ctx)
                     .writer(writer)
