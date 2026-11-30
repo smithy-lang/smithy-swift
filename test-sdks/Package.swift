@@ -252,6 +252,17 @@ let package = Package(
             ]
         ),
         .testTarget(
+            name: "SmithyRestXMLTests",
+            dependencies: [
+                .product(name: "SmithyRestXML", package: "smithy-swift"),
+                .product(name: "Smithy", package: "smithy-swift"),
+                .product(name: "SmithyHTTPAPI", package: "smithy-swift"),
+                .product(name: "SmithyStreams", package: "smithy-swift"),
+                .product(name: "SmithySerialization", package: "smithy-swift"),
+                testSDKProduct("HTTPPayload"),
+            ]
+        ),
+        .testTarget(
             name: "SmithyStreamsTests",
             dependencies: [
                 .product(name: "SmithyStreams", package: "smithy-swift"),

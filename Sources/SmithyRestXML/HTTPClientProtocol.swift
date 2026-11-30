@@ -125,7 +125,8 @@ public struct HTTPClientProtocol: ClientProtocol {
             let dataStreamSerializer = DataStreamSerializer()
             try input.serializeMembers(operation.inputSchema, dataStreamSerializer)
             requestBuilder.withBody(dataStreamSerializer.body)
-            if let mediaType = dataStreamSerializer.mediaType {
+            // A Content-Type from an `@httpHeader` binding takes precedence over the payload's media type.
+            if !requestBuilder.headers.exists(name: "Content-Type"), let mediaType = dataStreamSerializer.mediaType {
                 requestBuilder.updateHeader(name: "Content-Type", value: mediaType)
             }
         case .none:
