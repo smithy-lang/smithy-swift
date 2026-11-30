@@ -191,7 +191,16 @@ open class HttpRequestTestBase: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        HTTPRequestTestSupport.assertForbiddenQueryItems(expected, actual, reporter: .xcTest(file: file, line: line))
+        // Unlike the Swift Testing helpers, this matches on both name & value, as it always has.
+        guard let forbiddenQueryItems = expected, let actualQueryItems = actual else { return }
+        for forbiddenQueryItem in forbiddenQueryItems {
+            XCTAssertFalse(
+                actualQueryItems.contains { $0.name == forbiddenQueryItem.name && $0.value == forbiddenQueryItem.value },
+                "forbidden query parameter item found:\(forbiddenQueryItem)",
+                file: file,
+                line: line
+            )
+        }
     }
 
     public func assertRequiredQueryItems(
@@ -200,7 +209,20 @@ open class HttpRequestTestBase: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        HTTPRequestTestSupport.assertRequiredQueryItems(expected, actual, reporter: .xcTest(file: file, line: line))
+        // Unlike the Swift Testing helpers, this matches on both name & value, as it always has.
+        guard let requiredQueryItems = expected else { return }
+        guard let actualQueryItems = actual else {
+            XCTFail("actual query items in Endpoint is nil but required are not", file: file, line: line)
+            return
+        }
+        for requiredQueryItem in requiredQueryItems {
+            XCTAssertTrue(
+                actualQueryItems.contains { $0.name == requiredQueryItem.name && $0.value == requiredQueryItem.value },
+                "expected required query parameter not found:\(requiredQueryItem)",
+                file: file,
+                line: line
+            )
+        }
     }
 }
 

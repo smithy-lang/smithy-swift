@@ -61,7 +61,7 @@ class EventStreamTestGeneratorTests {
         let client = try await makeClient()
 
         var input = InputStreamInput(
-            initialMember: "foo"
+            initialMember: "foo${'$'}1"
         )
         let inputEvents: [TestEventStream] = [
             TestEventStream.payloadevent(PayloadEvent(
@@ -81,7 +81,7 @@ class EventStreamTestGeneratorTests {
             request,
             method: .post,
             path: "/InputStream",
-            headers: ["initial-member": "foo"],
+            headers: ["initial-member": "foo${'$'}1"],
             forbiddenHeaders: ["forbidden-header"]
         )
 
@@ -157,6 +157,7 @@ class EventStreamTestGeneratorTests {
         outputContents.shouldContain("let client = try await makeClient(httpResponse: httpResponse)\n")
         val expectedHelper = """
     private func makeClient(httpResponse: SmithyHTTPAPI.HTTPResponse, host: String = "example.com") async throws -> ExampleClient {
+        SmithyTestUtil.TestInitializer.initialize()
         let config = try await ExampleClient.ExampleClientConfig(
             awsCredentialIdentityResolver: try SmithyTestUtil.dummyIdentityResolver(),
             region: "us-west-2",

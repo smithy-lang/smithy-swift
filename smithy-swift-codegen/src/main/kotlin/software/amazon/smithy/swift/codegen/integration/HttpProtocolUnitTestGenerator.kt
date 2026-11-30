@@ -49,7 +49,9 @@ abstract class HttpProtocolUnitTestGenerator<T : HttpMessageTestCase>
          */
         fun renderTestClass(testClassName: String) {
             writer.write("")
-            // Serde benchmarks measure performance, so they must not run concurrently with each other.
+            // Serde benchmarks measure performance, so the other tests in the suite should not run alongside them.
+            // `.serialized` only applies within this suite; `SerdeBenchmarker` keeps benchmarks in different
+            // suites from running at the same time.
             val suiteTraits = if (hasSerdeBenchmarkTests) "(.serialized)" else ""
             writer.write("@Suite\$L", suiteTraits)
             writer.openBlock(

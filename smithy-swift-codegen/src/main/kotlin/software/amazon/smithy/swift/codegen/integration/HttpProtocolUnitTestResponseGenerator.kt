@@ -22,11 +22,9 @@ import software.amazon.smithy.swift.codegen.integration.serde.readwrite.awsProto
 import software.amazon.smithy.swift.codegen.integration.serde.readwrite.requestWireProtocol
 import software.amazon.smithy.swift.codegen.integration.serde.readwrite.responseWireProtocol
 import software.amazon.smithy.swift.codegen.model.RecursiveShapeBoxer
-import software.amazon.smithy.swift.codegen.model.hasEndpointRules
 import software.amazon.smithy.swift.codegen.model.hasTrait
 import software.amazon.smithy.swift.codegen.model.toLowerCamelCase
 import software.amazon.smithy.swift.codegen.swiftmodules.FoundationTypes
-import software.amazon.smithy.swift.codegen.swiftmodules.SmithyHTTPAPITypes
 import software.amazon.smithy.swift.codegen.swiftmodules.SmithyStreamsTypes
 import software.amazon.smithy.swift.codegen.swiftmodules.SmithyTestUtilTypes
 import software.amazon.smithy.swift.codegen.utils.isSerdeBenchmarkTest
@@ -114,10 +112,10 @@ open class HttpProtocolUnitTestResponseGenerator protected constructor(
                         data,
                     )
                 } else {
-                    writer.write("content: .data($data)")
+                    writer.write("content: .data(\$L)", data)
                 }
             } else if (bodyContent.isBlank() && bodyHasDefaultValue()) {
-                writer.write("content: .data($data)")
+                writer.write("content: .data(\$L)", data)
             } else {
                 writer.write("content: nil")
             }

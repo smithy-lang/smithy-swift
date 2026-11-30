@@ -272,17 +272,11 @@ enum HTTPRequestTestSupport {
                 return
             }
 
-            let actualValue = actual.values(for: header.name)?
-                .joined(separator: ", ")
-                .components(separatedBy: .whitespaces)
-                .joined()
+            let actualValue = actual.values(for: header.name).map(normalizedHeaderValue(_:))
 
             reporter.check(actualValue != nil, "The actual header value for \(header.name) is not present")
 
-            let expectedValue = header.value
-                .joined(separator: ", ")
-                .components(separatedBy: .whitespaces)
-                .joined()
+            let expectedValue = normalizedHeaderValue(header.value)
 
             reporter.check(
                 actualValue == expectedValue,
@@ -290,6 +284,16 @@ enum HTTPRequestTestSupport {
                 "Expected header: '\(String(describing: expectedValue))'"
             )
         }
+    }
+
+    /// Joins a header's values into one comma-separated value, ignoring whitespace around each comma-separated
+    /// element, so that e.g. `a,b` & `a, b` compare equal.  Whitespace within an element is kept.
+    private static func normalizedHeaderValue(_ values: [String]) -> String {
+        values
+            .joined(separator: ",")
+            .split(separator: ",", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .joined(separator: ",")
     }
 
     static func assertForbiddenHeaders(_ expected: [String]?, _ actual: Headers, reporter: TestFailureReporter) {

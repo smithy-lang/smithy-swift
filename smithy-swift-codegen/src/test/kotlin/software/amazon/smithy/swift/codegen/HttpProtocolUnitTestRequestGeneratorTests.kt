@@ -32,7 +32,7 @@ class HttpProtocolUnitTestRequestGeneratorTests {
         contents.shouldSyntacticSanityCheck()
         contents.shouldContainOnlyOnce("import Testing\n")
         contents.shouldNotContain("XCTest")
-        contents.shouldNotContain("TestInitializer")
+        contents.shouldContainOnlyOnce("SmithyTestUtil.TestInitializer.initialize()")
         val expectedSuite = """
 @Suite
 struct InlineDocumentRequestTest: SmithyTestUtil.HTTPRequestProtocolTestSuite {
@@ -56,6 +56,7 @@ struct InlineDocumentRequestTest: SmithyTestUtil.HTTPRequestProtocolTestSuite {
         contents.shouldContainOnlyOnce(expectedBodyAssert)
         val expectedHelper = """
     private func makeClient(host: String = "example.com") async throws -> ExampleClient {
+        SmithyTestUtil.TestInitializer.initialize()
         let config = try await ExampleClient.ExampleClientConfig(
             awsCredentialIdentityResolver: try SmithyTestUtil.dummyIdentityResolver(),
             region: "us-west-2",

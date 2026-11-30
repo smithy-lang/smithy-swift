@@ -42,6 +42,7 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         contents.shouldContainOnlyOnce(expectedContents)
         val expectedHelper = """
     private func makeClient(httpResponse: SmithyHTTPAPI.HTTPResponse, host: String = "example.com") async throws -> ExampleClient {
+        SmithyTestUtil.TestInitializer.initialize()
         let config = try await ExampleClient.ExampleClientConfig(
             awsCredentialIdentityResolver: try SmithyTestUtil.dummyIdentityResolver(),
             region: "us-west-2",

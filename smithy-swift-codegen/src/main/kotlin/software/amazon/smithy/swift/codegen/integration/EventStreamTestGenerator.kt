@@ -224,7 +224,10 @@ class EventStreamTestGenerator(
             initialRequest.getStringMember("uri").ifPresent { args.add("path: ${swiftString(it.value)}") }
             initialRequest.getStringMember("resolvedHost").ifPresent { args.add("host: ${swiftString(it.value)}") }
             initialRequest.getObjectMember("headers").ifPresent { headers ->
-                val entries = headers.stringMap.map { (name, value) -> "${swiftString(name)}: ${swiftString(value.expectStringNode().value)}" }
+                val entries =
+                    headers.stringMap.map { (name, value) ->
+                        "${swiftString(name)}: ${swiftString(value.expectStringNode().value)}"
+                    }
                 if (entries.isNotEmpty()) args.add("headers: [${entries.joinToString(", ")}]")
             }
             stringListArg(initialRequest, "forbidHeaders", "forbiddenHeaders")?.let { args.add(it) }
@@ -245,7 +248,9 @@ class EventStreamTestGenerator(
             writer.write("")
             writer.write("// Verify the initial request")
             writer.openBlock("try await assertRequest(", ")") {
-                writer.write((listOf("request") + args).joinToString(",\n"))
+                // The args hold literal test values, which may contain `$`, so they are passed as an argument
+                // rather than as the format string.
+                writer.write("\$L", (listOf("request") + args).joinToString(",\n"))
             }
         }
 

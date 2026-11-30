@@ -24,8 +24,9 @@ rm -rf serde-benchmark/build/smithyprojections/serde-benchmark/SerdeBenchmarkSmi
 ./gradlew -p serde-benchmark build
 
 # Run tests, using release config, for each serde performance test SDK.
-# Benchmark tests are Swift Testing tests, which run in parallel by default; --no-parallel keeps
-# benchmarks from contending with each other for CPU and from racing on the results file.
+# Benchmark tests are Swift Testing tests, which run in parallel by default.  SerdeBenchmarker runs only
+# one benchmark at a time on its own; --no-parallel also keeps the other tests from contending with the
+# benchmarks for CPU.
 cd serde-benchmark/build/smithyprojections/serde-benchmark/SerdeBenchmarkAWSJSONRPC10/swift-codegen/SerdeBenchmarkAWSJSONRPC10
 swift test -c release --no-parallel
 cd ../../../../../../..

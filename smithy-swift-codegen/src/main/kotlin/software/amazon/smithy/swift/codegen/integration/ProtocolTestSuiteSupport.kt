@@ -75,6 +75,8 @@ internal fun ProtocolGenerator.GenerationContext.renderMakeClient(
     }
     writer.write("")
     writer.openBlock("private func makeClient(\$L) async throws -> \$L {", "}", params.joinToString(", "), clientName) {
+        // The CRT must be initialized before the client signs, computes checksums, etc.
+        writer.write("\$N.initialize()", SmithyTestUtilTypes.TestInitializer)
         writer.openBlock("let config = try await \$1L.\$1LConfig(", ")", clientName) {
             val args = mutableListOf<String>()
             args.add(writer.format("awsCredentialIdentityResolver: try \$N()", SmithyTestUtilTypes.dummyIdentityResolver))
