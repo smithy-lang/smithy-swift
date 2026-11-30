@@ -21,11 +21,11 @@ service Example {
         id: "HeadersAndPayloadInput"
         documentation: "Sends an event with a header & payload."
         protocol: restJson1
-        initialRequestParams: { initialMember: "foo" }
+        initialRequestParams: { initialMember: "foo$1" }
         initialRequest: {
             method: "POST"
             uri: "/InputStream"
-            headers: { "initial-member": "foo" }
+            headers: { "initial-member": "foo$1" }
             forbidHeaders: ["forbidden-header"]
         }
         initialRequestShape: InitialHttpRequest
