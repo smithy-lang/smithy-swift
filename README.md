@@ -61,7 +61,6 @@ If you are interested in contributing to Smithy Swift, see [CONTRIBUTING](CONTRI
   * `SmithyRetries` -  concrete retry strategy types
   * `SmithyStreams` - concrete stream types
   * `SmithyTimestamps` - utility implementations for timestamp shapes in Smithy
-  * `SmithyReadWrite` - generic implementations for runtime serde
   * `SmithyJSON` - serde implementations specific to JSON
   * `SmithyXML` - serde implementations specific to XML
   * `SmithyFormURL` - serde implementations specific to FormURL

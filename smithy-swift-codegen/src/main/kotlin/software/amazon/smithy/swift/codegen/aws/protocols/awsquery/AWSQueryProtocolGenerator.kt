@@ -7,17 +7,13 @@ package software.amazon.smithy.swift.codegen.aws.protocols.awsquery
 
 import software.amazon.smithy.aws.traits.protocols.AwsQueryTrait
 import software.amazon.smithy.codegen.core.Symbol
-import software.amazon.smithy.model.shapes.MemberShape
 import software.amazon.smithy.model.shapes.OperationShape
-import software.amazon.smithy.model.shapes.Shape
 import software.amazon.smithy.model.shapes.ShapeId
 import software.amazon.smithy.swift.codegen.aws.protocols.formurl.FormURLHttpBindingResolver
 import software.amazon.smithy.swift.codegen.integration.DefaultHTTPProtocolCustomizations
 import software.amazon.smithy.swift.codegen.integration.HttpBindingResolver
 import software.amazon.smithy.swift.codegen.integration.ProtocolGenerator
 import software.amazon.smithy.swift.codegen.integration.middlewares.ContentTypeMiddleware
-import software.amazon.smithy.swift.codegen.integration.middlewares.OperationInputBodyMiddleware
-import software.amazon.smithy.swift.codegen.integration.serde.SerdeUtils
 import software.amazon.smithy.swift.codegen.middleware.MiddlewareRenderable
 import software.amazon.smithy.swift.codegen.protocols.core.SmithyHTTPBindingProtocolGenerator
 
@@ -56,21 +52,6 @@ open class AWSQueryProtocolGenerator(
         operation: OperationShape,
     ) {
         super.addProtocolSpecificMiddleware(ctx, operation)
-        operationMiddleware.removeMiddleware(operation, "OperationInputBodyMiddleware")
-        if (SerdeUtils.useSchemaBased(ctx)) {
-            // Remove these middlewares, they are handled by applying the ClientProtocol & Operation
-            // to the orchestrator
-            operationMiddleware.removeMiddleware(operation, "DeserializeMiddleware")
-
-            // Remove these middlewares; the path is set by a plugin, and awsQuery binds no members
-            // to the query string or headers
-            operationMiddleware.removeMiddleware(operation, "OperationInputUrlPathMiddleware")
-            operationMiddleware.removeMiddleware(operation, "OperationInputQueryItemMiddleware")
-            operationMiddleware.removeMiddleware(operation, "OperationInputHeadersMiddleware")
-        } else {
-            operationMiddleware.appendMiddleware(operation, OperationInputBodyMiddleware(ctx, true))
-        }
-
         val resolver = getProtocolHttpBindingResolver(ctx, defaultContentType)
         operationMiddleware.removeMiddleware(operation, "ContentTypeMiddleware")
         operationMiddleware.appendMiddleware(
@@ -78,9 +59,4 @@ open class AWSQueryProtocolGenerator(
             ContentTypeMiddleware(ctx.model, ctx.symbolProvider, resolver.determineRequestContentType(operation), true),
         )
     }
-
-    override fun httpBodyMembers(
-        ctx: ProtocolGenerator.GenerationContext,
-        shape: Shape,
-    ): List<MemberShape> = shape.members().toList()
 }

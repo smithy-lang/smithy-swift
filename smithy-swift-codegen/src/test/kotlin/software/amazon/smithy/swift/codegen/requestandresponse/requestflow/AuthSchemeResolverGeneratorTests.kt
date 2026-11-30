@@ -124,7 +124,6 @@ public struct DefaultExampleAuthSchemeResolver: ExampleAuthSchemeResolver {
             }
         context.generator.initializeMiddleware(context.generationCtx)
         context.generator.generateProtocolClient(context.generationCtx)
-        context.generator.generateSerializers(context.generationCtx)
         context.generationCtx.delegator.flushWriters()
         return context
     }
