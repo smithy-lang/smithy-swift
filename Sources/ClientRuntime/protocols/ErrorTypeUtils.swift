@@ -7,13 +7,6 @@
 
 import class SmithyHTTPAPI.HTTPResponse
 
-/// Filter additional information from error name and sanitize it.
-///
-/// Reference: https://smithy.io/2.0/aws/protocols/aws-restjson1-protocol.html#operation-error-serialization
-func sanitizeErrorType(_ type: String) -> String {
-    return type.substringAfter("#").substringBefore(":").trim()
-}
-
 public extension HTTPResponse {
 
     /// The value of the x-amz-request-id header.

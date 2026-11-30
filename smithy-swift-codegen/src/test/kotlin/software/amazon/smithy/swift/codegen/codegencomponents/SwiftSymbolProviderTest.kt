@@ -62,53 +62,38 @@ class SwiftSymbolProviderTest {
         }
         """.trimIndent().asSmithyModel()
 
-    private fun symbolFor(
-        member: String,
-        forceSchemaBased: Boolean,
-    ) = SwiftCodegenPlugin
-        .createSymbolProvider(bigNumberModel, bigNumberModel.defaultSettings(forceSchemaBased = forceSchemaBased))
-        .toSymbol(bigNumberModel.expectShape(ShapeId.from("com.test#Numbers\$$member")))
+    private fun symbolFor(member: String) =
+        SwiftCodegenPlugin
+            .createSymbolProvider(bigNumberModel, bigNumberModel.defaultSettings())
+            .toSymbol(bigNumberModel.expectShape(ShapeId.from("com.test#Numbers\$$member")))
 
     @Test
-    fun `it maps bigInteger and bigDecimal to Int and Double when not schema-based`() {
-        assertEquals("Swift.Int", symbolFor("bigInteger", false).fullName)
-        assertEquals("Swift.Double", symbolFor("bigDecimal", false).fullName)
-        assertEquals("Swift.Int", symbolFor("custom", false).fullName)
-    }
-
-    @Test
-    fun `it maps bigInteger and bigDecimal to arbitrary-precision types when schema-based`() {
-        assertEquals("Smithy.BigInteger", symbolFor("bigInteger", true).fullName)
-        assertEquals("Smithy.BigDecimal", symbolFor("bigDecimal", true).fullName)
-        assertEquals("Smithy.BigInteger", symbolFor("custom", true).fullName)
+    fun `it maps bigInteger and bigDecimal to arbitrary-precision types`() {
+        assertEquals("Smithy.BigInteger", symbolFor("bigInteger").fullName)
+        assertEquals("Smithy.BigDecimal", symbolFor("bigDecimal").fullName)
+        assertEquals("Smithy.BigInteger", symbolFor("custom").fullName)
     }
 
     @Test
     fun `it declares the arbitrary-precision types as structs so they are imported as structs`() {
-        assertEquals("struct", symbolFor("bigInteger", true).getProperty("decl").get())
-        assertEquals("struct", symbolFor("bigDecimal", true).getProperty("decl").get())
+        assertEquals("struct", symbolFor("bigInteger").getProperty("decl").get())
+        assertEquals("struct", symbolFor("bigDecimal").getProperty("decl").get())
     }
 
     @Test
-    fun `it renders bigInteger and bigDecimal defaults as literals when not schema-based`() {
-        assertEquals("0", symbolFor("zeroInteger", false).defaultValue())
-        assertEquals("1.5", symbolFor("decimalWithDefault", false).defaultValue())
-    }
-
-    @Test
-    fun `it renders bigInteger and bigDecimal defaults as constructor calls when schema-based`() {
+    fun `it renders bigInteger and bigDecimal defaults as constructor calls`() {
         val writer = SwiftWriter("test", moduleName = "TestModule")
         assertEquals(
             "try! Smithy.BigInteger(\"0\")",
-            symbolFor("zeroInteger", true).defaultValueFromClosure(writer),
+            symbolFor("zeroInteger").defaultValueFromClosure(writer),
         )
         assertEquals(
             "try! Smithy.BigDecimal(\"1.5\")",
-            symbolFor("decimalWithDefault", true).defaultValueFromClosure(writer),
+            symbolFor("decimalWithDefault").defaultValueFromClosure(writer),
         )
         assertEquals(
             "try! Smithy.BigInteger(\"123456789012345678901234567890\")",
-            symbolFor("largeInteger", true).defaultValueFromClosure(writer),
+            symbolFor("largeInteger").defaultValueFromClosure(writer),
         )
     }
 }

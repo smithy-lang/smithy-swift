@@ -13,8 +13,6 @@ import XCTest
 @testable import ClientRuntime
 import SmithyRetriesAPI
 import SmithyRetries
-@_spi(SmithyReadWrite) import SmithyJSON
-@_spi(SmithyReadWrite) import SmithyReadWrite
 import SmithyStreams
 import SmithyTelemetryAPI
 
@@ -31,14 +29,10 @@ class OrchestratorTests: XCTestCase {
         var code: String { "TestBaseError" }
         let message: String? = nil
         let requestID: String? = nil
-        public var errorBodyReader: Reader { responseReader }
-
         public let httpResponse: HTTPResponse
-        private let responseReader: Reader
 
-        public init(httpResponse: HTTPResponse, responseReader: Reader, noErrorWrapping: Bool) throws {
+        public init(httpResponse: HTTPResponse) {
             self.httpResponse = httpResponse
-            self.responseReader = responseReader
         }
     }
 
@@ -234,8 +228,7 @@ class OrchestratorTests: XCTestCase {
                     let object = try! JSONDecoder().decode([String: String].self, from: data!)
                     return TestOutput(bar: object["foo"]!)
                 } else {
-                    let responseReader = try SmithyJSON.Reader.from(data: try await response.data())
-                    let baseError = try TestBaseError(httpResponse: response, responseReader: responseReader, noErrorWrapping: true)
+                    let baseError = TestBaseError(httpResponse: response)
                     throw try UnknownHTTPServiceError.makeError(baseError: baseError)
                 }
             })

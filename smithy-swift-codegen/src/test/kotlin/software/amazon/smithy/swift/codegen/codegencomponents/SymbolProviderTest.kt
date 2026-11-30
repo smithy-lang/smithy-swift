@@ -202,7 +202,7 @@ class SymbolProviderTest {
         val memberSymbol = provider.toSymbol(member)
 
         assertEquals(true, memberSymbol.isBoxed())
-        assertEquals("Int", memberSymbol.name)
+        assertEquals("Smithy.BigInteger", memberSymbol.fullName)
     }
 
     @Test fun `creates lists`() {

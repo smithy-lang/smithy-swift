@@ -4,7 +4,7 @@ namespace smithy.swift.tests.RestJSONEventStream
 
 use aws.protocols#restJson1
 
-// A service for exercising the code-generated event stream protocol tests, using non-schema-based serde.
+// A service for exercising the code-generated event stream protocol tests.
 // Most operations, and the `eventStreamTests` on them, are taken from the Smithy restJson1
 // protocol tests in the smithy-aws-protocol-tests package.  The rest are defined in
 // eventstreamextras.smithy, for cases that the upstream tests don't cover.

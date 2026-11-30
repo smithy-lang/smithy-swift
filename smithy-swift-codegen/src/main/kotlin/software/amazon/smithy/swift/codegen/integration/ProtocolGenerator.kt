@@ -98,31 +98,6 @@ interface ProtocolGenerator {
         get() = DefaultRetryErrorInfoProviderSymbol
 
     /**
-     * Generate serializers required by the protocol
-     */
-    fun generateSerializers(ctx: GenerationContext)
-
-    /**
-     * Generate deserializers required by the protocol
-     */
-    fun generateDeserializers(ctx: GenerationContext)
-
-    /**
-     * Generate message marshallable required by the protocol
-     */
-    fun generateMessageMarshallable(ctx: GenerationContext)
-
-    /**
-     * Generate message unmarshallable required by the protocol
-     */
-    fun generateMessageUnmarshallable(ctx: GenerationContext)
-
-    /**
-     * Generate serializers or deserializers for any nested types referenced by operation inputs/outputs
-     */
-    fun generateCodableConformanceForNestedTypes(ctx: GenerationContext)
-
-    /**
      *
      * Generate unit tests for the protocol
      */

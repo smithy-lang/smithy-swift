@@ -40,7 +40,6 @@ let package = Package(
         .library(name: "ClientRuntime", targets: ["ClientRuntime"]),
         .library(name: "SmithyRetriesAPI", targets: ["SmithyRetriesAPI"]),
         .library(name: "SmithyRetries", targets: ["SmithyRetries"]),
-        .library(name: "SmithyReadWrite", targets: ["SmithyReadWrite"]),
         .library(name: "SmithyXML", targets: ["SmithyXML"]),
         .library(name: "SmithyCBOR", targets: ["SmithyCBOR"]),
         .library(name: "SmithyJSON", targets: ["SmithyJSON"]),
@@ -124,9 +123,6 @@ var runtimeTargets: [PackageDescription.Target] {
                 "SmithyHTTPClientAPI",
                 "SmithyRetriesAPI",
                 "SmithyRetries",
-                "SmithyXML",
-                "SmithyJSON",
-                "SmithyFormURL",
                 "SmithyIdentity",
                 "SmithyIdentityAPI",
                 "SmithyHTTPAPI",
@@ -139,7 +135,6 @@ var runtimeTargets: [PackageDescription.Target] {
                 "SmithyStreams",
                 "SmithyChecksumsAPI",
                 "SmithyChecksums",
-                "SmithyCBOR",
                 "SmithySerialization",
                 .product(name: "AwsCommonRuntimeKit", package: "aws-crt-swift"),
             ],
@@ -166,14 +161,9 @@ var runtimeTargets: [PackageDescription.Target] {
             dependencies: ["SmithyRetriesAPI"]
         ),
         .target(
-            name: "SmithyReadWrite",
-            dependencies: ["Smithy", "SmithyTimestamps"]
-        ),
-        .target(
             name: "SmithyXML",
             dependencies: [
                 "SmithySerialization",
-                "SmithyReadWrite",
                 "SmithyTimestamps",
                 libXML2DependencyOrNil
             ].compactMap { $0 }
@@ -182,7 +172,6 @@ var runtimeTargets: [PackageDescription.Target] {
             name: "SmithyJSON",
             dependencies: [
                 "SmithySerialization",
-                "SmithyReadWrite",
                 "SmithyTimestamps"
             ]
         ),
@@ -190,7 +179,6 @@ var runtimeTargets: [PackageDescription.Target] {
             name: "SmithyFormURL",
             dependencies: [
                 "Smithy",
-                "SmithyReadWrite",
                 "SmithySerialization",
                 "SmithyTimestamps"
             ]

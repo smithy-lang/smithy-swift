@@ -4,7 +4,7 @@
 import Smithy
 import SmithyHTTPAPI
 import XCTest
-@_spi(SmithyReadWrite) import SmithyTestUtil
+import SmithyTestUtil
 @testable import ClientRuntime
 import class SmithyStreams.BufferedStream
 

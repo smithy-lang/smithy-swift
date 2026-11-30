@@ -7,18 +7,14 @@ package software.amazon.smithy.swift.codegen.aws.protocols.awsjson
 
 import software.amazon.smithy.aws.traits.protocols.AwsJson1_0Trait
 import software.amazon.smithy.codegen.core.Symbol
-import software.amazon.smithy.model.shapes.MemberShape
 import software.amazon.smithy.model.shapes.OperationShape
-import software.amazon.smithy.model.shapes.Shape
 import software.amazon.smithy.model.shapes.ShapeId
 import software.amazon.smithy.swift.codegen.integration.DefaultHTTPProtocolCustomizations
 import software.amazon.smithy.swift.codegen.integration.HttpBindingResolver
 import software.amazon.smithy.swift.codegen.integration.ProtocolGenerator
-import software.amazon.smithy.swift.codegen.integration.isEventStreaming
 import software.amazon.smithy.swift.codegen.integration.middlewares.ContentTypeMiddleware
 import software.amazon.smithy.swift.codegen.integration.middlewares.MutateHeadersMiddleware
 import software.amazon.smithy.swift.codegen.middleware.MiddlewareRenderable
-import software.amazon.smithy.swift.codegen.model.targetOrSelf
 import software.amazon.smithy.swift.codegen.protocols.core.SmithyHTTPBindingProtocolGenerator
 
 @Suppress("ktlint:standard:class-naming")
@@ -64,16 +60,6 @@ open class AWSJSON1_0ProtocolGenerator(
                 ?: MutateHeadersMiddleware(overrideHeaders = mapOf("X-Amz-Target" to xAmzTargetValue))
         operationMiddleware.appendMiddleware(operation, xAmzTargetMiddleware)
 
-        // Remove these middlewares, they are handled by applying the ClientProtocol & Operation
-        // to the orchestrator
-        operationMiddleware.removeMiddleware(operation, "OperationInputBodyMiddleware")
-        operationMiddleware.removeMiddleware(operation, "DeserializeMiddleware")
-
-        // Remove this middleware as it will be handled by a plugin
-        operationMiddleware.removeMiddleware(operation, "OperationInputUrlPathMiddleware")
-        operationMiddleware.removeMiddleware(operation, "OperationInputQueryItemMiddleware")
-        operationMiddleware.removeMiddleware(operation, "OperationInputHeadersMiddleware")
-
         val resolver = getProtocolHttpBindingResolver(ctx, defaultContentType)
         operationMiddleware.removeMiddleware(operation, "ContentTypeMiddleware")
         operationMiddleware.appendMiddleware(
@@ -81,13 +67,4 @@ open class AWSJSON1_0ProtocolGenerator(
             ContentTypeMiddleware(ctx.model, ctx.symbolProvider, resolver.determineRequestContentType(operation), true),
         )
     }
-
-    override fun httpBodyMembers(
-        ctx: ProtocolGenerator.GenerationContext,
-        shape: Shape,
-    ): List<MemberShape> =
-        shape
-            .members()
-            .filter { !it.targetOrSelf(ctx.model).isEventStreaming }
-            .toList()
 }

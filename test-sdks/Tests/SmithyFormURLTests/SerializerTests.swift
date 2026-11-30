@@ -6,7 +6,7 @@
 //
 
 import XCTest
-@_spi(SchemaBasedSerde) import Smithy
+@_spi(SchemaBasedSerde) @_spi(SmithyDocumentImpl) import Smithy
 @_spi(SchemaBasedSerde) import SmithyFormURL
 @_spi(SchemaBasedSerde) import SmithySerialization
 
@@ -104,7 +104,7 @@ final class SerializerTests: XCTestCase {
 
     func test_documentThrows() throws {
         let subject = Serializer(variant: .awsQuery)
-        XCTAssertThrowsError(try subject.writeDocument(simpleSchema.members[0], Document("x")))
+        XCTAssertThrowsError(try subject.writeDocument(simpleSchema.members[0], Document(StringDocument(value: "x"))))
     }
 
     // MARK: - Member names
