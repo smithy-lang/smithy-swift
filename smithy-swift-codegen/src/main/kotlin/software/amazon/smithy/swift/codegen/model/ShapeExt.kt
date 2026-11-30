@@ -11,7 +11,6 @@ import software.amazon.smithy.codegen.core.SymbolProvider
 import software.amazon.smithy.model.Model
 import software.amazon.smithy.model.selector.Selector
 import software.amazon.smithy.model.shapes.MemberShape
-import software.amazon.smithy.model.shapes.NumberShape
 import software.amazon.smithy.model.shapes.OperationShape
 import software.amazon.smithy.model.shapes.ServiceShape
 import software.amazon.smithy.model.shapes.Shape
@@ -79,12 +78,6 @@ val Shape.isError: Boolean
     get() = hasTrait<ErrorTrait>()
 
 /**
- * Test if a shape represents a Kotlin number type
- */
-val Shape.isNumberShape: Boolean
-    get() = this is NumberShape
-
-/**
  * Test if a shape has the streaming trait applied.
  */
 val Shape.isStreaming: Boolean
@@ -108,22 +101,6 @@ fun Shape.toLowerCamelCase(): String = this.id.name.toLowerCamelCase()
 fun MemberShape.defaultValue(symbolProvider: SymbolProvider): String? {
     val targetSymbol = symbolProvider.toSymbol(this)
     return targetSymbol.defaultValue()
-}
-
-fun MemberShape.needsDefaultValueCheck(
-    model: Model,
-    symbolProvider: SymbolProvider,
-): Boolean {
-    if (this.isRequired()) {
-        return false
-    }
-
-    val targetShape = model.expectShape(this.target)
-    val isNotBoxed = !symbolProvider.toSymbol(this).isBoxed()
-    val isPrimitiveShape = (targetShape.isNumberShape || targetShape.isBooleanShape)
-    val defaultValueNotNull = this.defaultValue(symbolProvider) != null
-
-    return isPrimitiveShape && isNotBoxed && defaultValueNotNull
 }
 
 fun MemberShape.isRequired(): Boolean = (this.hasTrait<RequiredTrait>())
@@ -207,15 +184,6 @@ fun UnionShape.eventStreamEvents(model: Model): Collection<MemberShape> {
     if (!hasTrait<StreamingTrait>()) return members()
 
     return members().filterNot {
-        val target = model.expectShape(it.target)
-        target.isError
-    }
-}
-
-fun UnionShape.eventStreamErrors(model: Model): Collection<MemberShape> {
-    if (!hasTrait<StreamingTrait>()) return members()
-
-    return members().filter {
         val target = model.expectShape(it.target)
         target.isError
     }

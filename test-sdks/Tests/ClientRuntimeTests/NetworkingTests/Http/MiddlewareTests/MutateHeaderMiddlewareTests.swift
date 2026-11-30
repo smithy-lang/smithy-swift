@@ -9,7 +9,7 @@ import Smithy
 import SmithyHTTPAPI
 import XCTest
 @testable import ClientRuntime
-@_spi(SmithyReadWrite) import SmithyTestUtil
+import SmithyTestUtil
 
 class MutateHeaderMiddlewareTests: XCTestCase {
     var httpClientConfiguration: HttpClientConfiguration! = nil

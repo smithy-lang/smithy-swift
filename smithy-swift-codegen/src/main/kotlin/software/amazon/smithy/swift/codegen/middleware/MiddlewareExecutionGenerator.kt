@@ -8,13 +8,10 @@ import software.amazon.smithy.swift.codegen.SwiftWriter
 import software.amazon.smithy.swift.codegen.integration.HTTPProtocolCustomizable
 import software.amazon.smithy.swift.codegen.integration.HttpBindingResolver
 import software.amazon.smithy.swift.codegen.integration.ProtocolGenerator
-import software.amazon.smithy.swift.codegen.integration.middlewares.handlers.MiddlewareShapeUtils
-import software.amazon.smithy.swift.codegen.integration.serde.SerdeUtils
 import software.amazon.smithy.swift.codegen.model.hasTrait
 import software.amazon.smithy.swift.codegen.model.toLowerCamelCase
 import software.amazon.smithy.swift.codegen.swiftFunctionParameterIndent
 import software.amazon.smithy.swift.codegen.swiftmodules.ClientRuntimeTypes
-import software.amazon.smithy.swift.codegen.swiftmodules.SmithyHTTPAPITypes
 import software.amazon.smithy.swift.codegen.swiftmodules.SmithyTypes
 
 typealias HttpMethodCallback = (OperationShape) -> String
@@ -29,59 +26,41 @@ class MiddlewareExecutionGenerator(
     private val httpMethodCallback: HttpMethodCallback? = null,
 ) {
     private val symbolProvider = ctx.symbolProvider
-    private val isSchemaBased = SerdeUtils.useSchemaBased(ctx)
 
     fun render(
         serviceShape: ServiceShape,
         op: OperationShape,
         flowType: ContextAttributeCodegenFlowType = ContextAttributeCodegenFlowType.NORMAL,
     ) {
-        val inputShape = MiddlewareShapeUtils.inputSymbol(symbolProvider, ctx.model, op)
-        val outputShape = MiddlewareShapeUtils.outputSymbol(symbolProvider, ctx.model, op)
         val plugins = httpProtocolCustomizable.plugins(ctx)
-        if (isSchemaBased) {
-            writer.write("var config = config")
-            val pluginInits = plugins.map { writer.format("\$N()", it.className) }
-            writer.write(
-                "let plugins: [any \$N] = [\$L]",
-                ClientRuntimeTypes.Core.Plugin,
-                pluginInits.joinToString(", "),
-            )
-            writer.openBlock("for plugin in plugins {", "}") {
-                writer.write("try await plugin.configureClient(clientConfiguration: &config)")
-            }
-            writer.write(
-                "let operation = \$LClient.\$LOperation",
-                ctx.settings.clientBaseName,
-                op.toLowerCamelCase(),
-            )
-        } else {
-            // no operation
+        writer.write("var config = config")
+        val pluginInits = plugins.map { writer.format("\$N()", it.className) }
+        writer.write(
+            "let plugins: [any \$N] = [\$L]",
+            ClientRuntimeTypes.Core.Plugin,
+            pluginInits.joinToString(", "),
+        )
+        writer.openBlock("for plugin in plugins {", "}") {
+            writer.write("try await plugin.configureClient(clientConfiguration: &config)")
         }
+        writer.write(
+            "let operation = \$LClient.\$LOperation",
+            ctx.settings.clientBaseName,
+            op.toLowerCamelCase(),
+        )
         writer.write("let context = \$N()", SmithyTypes.ContextBuilder)
         writer.swiftFunctionParameterIndent {
             renderContextAttributes(op, flowType)
         }
         httpProtocolCustomizable.renderEventStreamAttributes(ctx, writer, op)
-        if (isSchemaBased) {
-            writer.write(
-                "let clientProtocol = \$L",
-                httpProtocolCustomizable.renderClientProtocol(ctx, writer),
-            )
-            writer.write(
-                "let builder = \$N(operation, clientProtocol)",
-                ClientRuntimeTypes.Core.OrchestratorBuilder,
-            )
-        } else {
-            writer.write(
-                "let builder = \$N<\$N, \$N, \$N, \$N>()",
-                ClientRuntimeTypes.Core.OrchestratorBuilder,
-                inputShape,
-                outputShape,
-                SmithyHTTPAPITypes.HTTPRequest,
-                SmithyHTTPAPITypes.HTTPResponse,
-            )
-        }
+        writer.write(
+            "let clientProtocol = \$L",
+            httpProtocolCustomizable.renderClientProtocol(ctx, writer),
+        )
+        writer.write(
+            "let builder = \$N(operation, clientProtocol)",
+            ClientRuntimeTypes.Core.OrchestratorBuilder,
+        )
         writer.openBlock("config.interceptorProviders.forEach { provider in", "}") {
             writer.write("builder.interceptors.add(provider.create())")
         }
@@ -146,10 +125,8 @@ class MiddlewareExecutionGenerator(
         val serviceShape = ctx.service
         httpProtocolCustomizable.renderContextAttributes(ctx, writer, serviceShape, op)
 
-        if (isSchemaBased) {
-            writer.addImport(SwiftDependency.SMITHY_SERIALIZATION.target, false, listOf("SchemaBasedSerde"))
-            writer.write("  .withOperationProperties(value: operation)")
-        }
+        writer.addImport(SwiftDependency.SMITHY_SERIALIZATION.target, false, listOf("SchemaBasedSerde"))
+        writer.write("  .withOperationProperties(value: operation)")
 
         writer.write("  .build()")
     }

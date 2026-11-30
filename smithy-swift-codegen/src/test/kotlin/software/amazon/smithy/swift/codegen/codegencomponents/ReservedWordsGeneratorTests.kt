@@ -133,7 +133,6 @@ extension ExampleClientTypes {
         serviceShapeId: String,
     ): TestContext {
         val context = TestContext.initContextFrom(smithyFile, serviceShapeId)
-        context.generator.generateSerializers(context.generationCtx)
         context.generationCtx.delegator.flushWriters()
         return context
     }
