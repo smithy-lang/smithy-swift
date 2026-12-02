@@ -5,9 +5,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 
-import class Foundation.NSRecursiveLock
+import protocol Foundation.NSLocking
 
-extension NSRecursiveLock {
+extension NSLocking {
 
     /// Executes a closure while holding the lock.
     ///

@@ -6,7 +6,7 @@
 //
 
 import struct Foundation.Data
-import class Foundation.NSRecursiveLock
+import class Foundation.NSLock
 import protocol Smithy.Stream
 import enum Smithy.StreamError
 
@@ -21,12 +21,9 @@ public class BufferedStream: Stream, @unchecked Sendable {
     /// For a buffered stream, the length will only be known if the stream has closed.
     public var length: Int? {
         lock.withLockingClosure {
-            _length
+            _isClosed ? _position + _bufferCount : nil
         }
     }
-
-    /// Access this value only while `lock` is locked, to prevent simultaneous access.
-    private var _length: Int?
 
     /// Returns the current position in the stream
     public var position: Data.Index {
@@ -35,13 +32,15 @@ public class BufferedStream: Stream, @unchecked Sendable {
         }
     }
 
+    /// The number of bytes that have been read from the stream.
+    ///
     /// Access this value only while `lock` is locked, to prevent simultaneous access.
-    private var _position: Data.Index
+    private var _position: Data.Index = 0
 
     /// Returns true if the in-memory buffer is empty, false otherwise
     public var isEmpty: Bool {
         lock.withLockingClosure {
-            return _buffer.isEmpty == true
+            _bufferCount == 0
         }
     }
 
@@ -58,28 +57,44 @@ public class BufferedStream: Stream, @unchecked Sendable {
     /// Access this value only while `lock` is locked, to prevent simultaneous access.
     private var _isClosed: Bool
 
-    /// Contains data that has been written to this stream, but not yet read.
+    /// Contains the chunks of data that have been written to this stream, but not yet fully read.
+    ///
+    /// Written data is stored as-is, without being copied into a contiguous buffer.
+    /// Chunks before `_head` have been fully read and have been replaced with empty `Data`.
+    /// No chunk at or after `_head` is empty.
     ///
     /// Access this value only while `lock` is locked, to prevent simultaneous access.
-    private var _buffer: Data
+    private var _chunks: [Data] = []
+
+    /// The index in `_chunks` of the chunk containing the next unread byte.
+    ///
+    /// Access this value only while `lock` is locked, to prevent simultaneous access.
+    private var _head = 0
+
+    /// The index, within the chunk at `_head`, of the next unread byte.
+    ///
+    /// Access this value only while `lock` is locked, to prevent simultaneous access.
+    private var _headOffset: Data.Index = 0
 
     /// The number of bytes currently in the buffer, awaiting read.
     public var bufferCount: Int {
         lock.withLockingClosure {
-            _buffer.count
+            _bufferCount
         }
     }
 
-    /// The number of bytes that have been written to this stream, including the initial data at creation.
+    /// The number of bytes currently in the buffer, awaiting read.
     ///
     /// Access this value only while `lock` is locked, to prevent simultaneous access.
-    private var _dataCount: Int
+    private var _bufferCount = 0
 
     private var _error: Error?
 
-    /// When locked, this `NSRecursiveLock` grants safe, exclusive access to the properties on this type.
-    /// Note: `NSRecursiveLock` is `@Sendable` so it is safe to use with Swift concurrency.
-    private let lock = NSRecursiveLock()
+    /// When locked, this `NSLock` grants safe, exclusive access to the properties on this type.
+    /// Note: `NSLock` is `@Sendable` so it is safe to use with Swift concurrency.
+    ///
+    /// The lock is not recursive; do not access public properties or methods of this type while holding it.
+    private let lock = NSLock()
 
     /// Holds a continuation and the requested byte count for a stream reader.
     /// Readers are stored in the `readers` queue until data is available to return.
@@ -108,11 +123,8 @@ public class BufferedStream: Stream, @unchecked Sendable {
     ///   - data: The initial data to buffer.
     ///   - isClosed: Whether the stream is closed.
     public init(data: Data? = nil, isClosed: Bool = false) {
-        self._buffer = data ?? Data()
-        self._position = _buffer.startIndex
-        self._dataCount = _buffer.count
         self._isClosed = isClosed
-        if isClosed { _length = _buffer.count }
+        if let data { _append(data) }
     }
 
     /// If this task is released while it still has suspended readers, continue all readers with nil data
@@ -139,23 +151,74 @@ public class BufferedStream: Stream, @unchecked Sendable {
             _error = nil
             throw error
         }
-        let toRead = min(count, _buffer.count)
-        let endPosition = position.advanced(by: toRead)
-        let chunk = _buffer[position..<endPosition]
 
-        // remove the data we just read
-        _buffer.removeFirst(toRead)
-
-        // update position
-        _position = endPosition
+        let toRead = min(max(count, 0), _bufferCount)
 
         // if we're closed and there's no data left, return nil
         // this will signal the end of the stream
-        if _isClosed && chunk.isEmpty == true {
-            return nil
+        guard toRead > 0 else { return _isClosed ? nil : Data() }
+
+        let chunk: Data
+        let head = _chunks[_head]
+        let headRemaining = head.endIndex - _headOffset
+        if toRead <= headRemaining {
+            // Fast path: the read is satisfied by the first chunk.
+            // Return the whole chunk or a slice of it, without copying.
+            chunk = toRead == head.count ? head : head[_headOffset..<(_headOffset + toRead)]
+            _consume(toRead, headRemaining: headRemaining)
+        } else {
+            // The read spans multiple chunks.  Copy them into a single contiguous buffer.
+            var buffer = Data(capacity: toRead)
+            var remaining = toRead
+            while remaining > 0 {
+                let head = _chunks[_head]
+                let headRemaining = head.endIndex - _headOffset
+                let n = min(remaining, headRemaining)
+                buffer.append(head[_headOffset..<(_headOffset + n)])
+                _consume(n, headRemaining: headRemaining)
+                remaining -= n
+            }
+            chunk = buffer
         }
 
+        _bufferCount -= toRead
+        _position += toRead
         return chunk
+    }
+
+    /// Advances the read position within the first chunk by `n` bytes,
+    /// releasing the chunk if it has been fully read.
+    ///
+    /// Call this function only while `lock` is locked, to prevent simultaneous access.
+    private func _consume(_ n: Int, headRemaining: Int) {
+        guard n == headRemaining else {
+            _headOffset += n
+            return
+        }
+        // The head chunk is fully read.  Release it and advance to the next chunk.
+        _chunks[_head] = Data()
+        _head += 1
+        if _head == _chunks.count {
+            // All chunks are read.  Reset the queue, but keep its storage for reuse.
+            _chunks.removeAll(keepingCapacity: true)
+            _head = 0
+        } else if _head >= 32 && _head * 2 >= _chunks.count {
+            // Fully-read chunks make up at least half the queue.  Discard them.
+            // This keeps the cost of discarding read chunks amortized O(1).
+            _chunks.removeFirst(_head)
+            _head = 0
+        }
+        _headOffset = _chunks.isEmpty ? 0 : _chunks[_head].startIndex
+    }
+
+    /// Appends data to the end of the buffer.
+    ///
+    /// Call this function only while `lock` is locked, or from `init`, to prevent simultaneous access.
+    private func _append(_ data: Data) {
+        guard !data.isEmpty else { return }
+        if _chunks.isEmpty { _headOffset = data.startIndex }
+        _chunks.append(data)
+        _bufferCount += data.count
     }
 
     /// Reads from the stream asynchronously.  Readers will suspend if no data is currently available.
@@ -180,7 +243,11 @@ public class BufferedStream: Stream, @unchecked Sendable {
         var data = Data()
 
         while let next = try read(upToCount: Int.max) {
-            data.append(next)
+            if data.isEmpty {
+                data = next
+            } else {
+                data.append(next)
+            }
         }
 
         return lock.withLockingClosure {
@@ -214,13 +281,12 @@ public class BufferedStream: Stream, @unchecked Sendable {
             // Do not allow writing to stream once it closes.
             // This ensures length of stream does not change once it reports a length.
             // Throw `StreamError.writeToClosedStream` to alert the caller.
-            guard !isClosed else {
+            guard !_isClosed else {
                 throw StreamError.writeToClosedStream("Attempt to write to closed stream")
             }
             // append the data to the buffer
             // this will increase the in-memory size of the buffer
-            _buffer.append(data)
-            _dataCount += data.count
+            _append(data)
             // If any clients are waiting to read data, service them.
             _serviceReadersIfPossible()
         }
@@ -240,7 +306,6 @@ public class BufferedStream: Stream, @unchecked Sendable {
         lock.withLockingClosure {
             guard !_isClosed else { return }
             _isClosed = true
-            _length = _dataCount
             if let error { _error = error }
             _serviceReadersIfPossible()
         }

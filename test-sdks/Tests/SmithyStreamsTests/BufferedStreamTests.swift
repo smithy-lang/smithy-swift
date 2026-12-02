@@ -231,7 +231,80 @@ final class BufferedStreamTests: XCTestCase {
         XCTAssertEqual(testData, readData)
     }
 
+    func test_write_ignoresEmptyWrites() throws {
+        let subject = BufferedStream()
+        try subject.write(contentsOf: Data())
+        XCTAssertTrue(subject.isEmpty)
+        try subject.write(contentsOf: testData)
+        try subject.write(contentsOf: Data())
+        XCTAssertEqual(subject.bufferCount, testData.count)
+        XCTAssertEqual(try subject.read(upToCount: Int.max), testData)
+    }
+
+    // MARK: - multiple writes
+
+    func test_read_readsAcrossMultipleWrittenChunks() throws {
+        let subject = BufferedStream(data: testData)
+        try subject.write(contentsOf: additionalData)
+        try subject.write(contentsOf: testData)
+        let all = testData + additionalData + testData
+
+        // Starts mid-chunk, spans the whole second chunk, ends mid-chunk.
+        XCTAssertEqual(try subject.read(upToCount: 3), all[0..<3])
+        XCTAssertEqual(try subject.read(upToCount: 20), all[3..<23])
+        XCTAssertEqual(subject.position, 23)
+        XCTAssertEqual(subject.bufferCount, all.count - 23)
+        XCTAssertEqual(try subject.read(upToCount: Int.max), all[23...])
+        XCTAssertTrue(subject.isEmpty)
+    }
+
+    func test_read_readsWrittenSlicesWithNonZeroStartIndex() throws {
+        let subject = BufferedStream()
+        try subject.write(contentsOf: testData[3..<7])
+        try subject.write(contentsOf: testData[8...])
+        XCTAssertEqual(try subject.read(upToCount: 2), Data([0x03, 0x04]))
+        XCTAssertEqual(try subject.read(upToCount: 3), Data([0x05, 0x06, 0x08]))
+        XCTAssertEqual(try subject.read(upToCount: Int.max), Data([0x09, 0x0A]))
+    }
+
+    func test_read_interleavedWithManyWritesPreservesOrder() throws {
+        let subject = BufferedStream()
+        var expected = Data()
+        var actual = Data()
+        for i in 0..<1000 {
+            let chunk = Data((0..<(i % 7 + 1)).map { UInt8(truncatingIfNeeded: i &+ $0) })
+            expected.append(chunk)
+            try subject.write(contentsOf: chunk)
+            if i % 3 == 0, let read = try subject.read(upToCount: 5) { actual.append(read) }
+        }
+        subject.close()
+        XCTAssertEqual(subject.length, expected.count)
+        while let read = try subject.read(upToCount: 11) { actual.append(read) }
+        XCTAssertEqual(actual, expected)
+        XCTAssertEqual(subject.position, expected.count)
+    }
+
+    func test_readToEnd_readsAllWrittenChunks() throws {
+        let subject = BufferedStream()
+        var expected = Data()
+        for i in 0..<100 {
+            let chunk = Data(repeating: UInt8(i), count: i + 1)
+            expected.append(chunk)
+            try subject.write(contentsOf: chunk)
+        }
+        subject.close()
+        XCTAssertEqual(try subject.readToEnd(), expected)
+    }
+
     // MARK: - length
+
+    func test_length_returnsTotalLengthAfterPartialReadAndClose() throws {
+        let subject = BufferedStream(data: testData)
+        try subject.write(contentsOf: additionalData)
+        _ = try subject.read(upToCount: 12)
+        subject.close()
+        XCTAssertEqual(subject.length, testData.count + additionalData.count)
+    }
 
     func test_length_returnsNilLengthBeforeStreamCloses() throws {
         let sut = BufferedStream(data: testData)
