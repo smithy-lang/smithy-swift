@@ -10,10 +10,14 @@ import struct Foundation.TimeInterval
 import protocol Smithy.RequestMessage
 import protocol Smithy.ResponseMessage
 
+@available(
+    *, deprecated,
+    message: "Clock skew correction is built into the client. Use DefaultClockSkewErrorClassifier."
+)
 public enum DefaultClockSkewProvider {
 
     public static func provider<Request: RequestMessage, Response: ResponseMessage>(
-    ) -> ClockSkewProvider<Request, Response> {
+    ) -> @Sendable (Request, Response, Error, TimeInterval?) -> TimeInterval? {
         return clockSkew(request:response:error:previous:)
     }
 

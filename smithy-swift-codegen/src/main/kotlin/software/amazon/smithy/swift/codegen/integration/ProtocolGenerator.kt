@@ -57,7 +57,7 @@ interface ProtocolGenerator {
 
         val DefaultServiceErrorProtocolSymbol: Symbol = ClientRuntimeTypes.Core.ServiceError
 
-        val DefaultClockSkewProviderSymbol: Symbol = ClientRuntimeTypes.Core.DefaultClockSkewProvider
+        val DefaultClockSkewErrorClassifierSymbol: Symbol = ClientRuntimeTypes.Core.DefaultClockSkewErrorClassifier
 
         val DefaultRetryErrorInfoProviderSymbol: Symbol = ClientRuntimeTypes.Core.DefaultRetryErrorInfoProvider
     }
@@ -87,8 +87,8 @@ interface ProtocolGenerator {
      */
     var serviceErrorProtocolSymbol: Symbol
 
-    val clockSkewProviderSymbol: Symbol
-        get() = DefaultClockSkewProviderSymbol
+    val clockSkewErrorClassifierSymbol: Symbol
+        get() = DefaultClockSkewErrorClassifierSymbol
 
     /**
      * Symbol that should be used when the deserialized service error type cannot be determined

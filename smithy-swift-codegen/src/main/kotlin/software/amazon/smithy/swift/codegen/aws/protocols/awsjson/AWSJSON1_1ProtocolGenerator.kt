@@ -28,14 +28,14 @@ open class AWSJSON1_1ProtocolGenerator(
     userAgentMiddlewareFactory: ((ProtocolGenerator.GenerationContext) -> MiddlewareRenderable)? = null,
     private val xAmzTargetMiddlewareFactory: ((ProtocolGenerator.GenerationContext) -> MiddlewareRenderable)? = null,
     serviceErrorProtocolSymbolOverride: Symbol? = null,
-    clockSkewProviderSymbolOverride: Symbol? = null,
+    clockSkewErrorClassifierSymbolOverride: Symbol? = null,
     retryErrorInfoProviderSymbolOverride: Symbol? = null,
 ) : SmithyHTTPBindingProtocolGenerator(
         customizations,
         operationEndpointResolverMiddlewareFactory,
         userAgentMiddlewareFactory,
         serviceErrorProtocolSymbolOverride,
-        clockSkewProviderSymbolOverride,
+        clockSkewErrorClassifierSymbolOverride,
         retryErrorInfoProviderSymbolOverride,
     ) {
     override val defaultContentType = "application/x-amz-json-1.1"
