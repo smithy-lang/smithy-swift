@@ -24,8 +24,4 @@ struct TestCodec: Codec {
     func makeDeserializer(data: Data) throws -> any ShapeDeserializer {
         try SmithyJSON.Deserializer(usesJSONNameTrait: false, data: data)
     }
-
-    var serializerMediaType: String? { "application/json" }
-
-    var deserializerMediaType: String? { "application/json" }
 }

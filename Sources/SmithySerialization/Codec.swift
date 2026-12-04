@@ -11,8 +11,6 @@ import struct Foundation.Data
 public protocol Codec: Sendable {
     func makeSerializer() throws -> any ShapeSerializer
     func makeDeserializer(data: Data) throws -> any ShapeDeserializer
-    var serializerMediaType: String? { get }
-    var deserializerMediaType: String? { get }
 
     /// `true` if a structure bound to the HTTP payload is written with the payload member's schema, rather
     /// than the schema of the member's target.
@@ -24,7 +22,5 @@ public protocol Codec: Sendable {
 
 public extension Codec {
 
-    var serializerMediaType: String? { nil }
-    var deserializerMediaType: String? { nil }
     var writesPayloadWithMemberSchema: Bool { false }
 }
