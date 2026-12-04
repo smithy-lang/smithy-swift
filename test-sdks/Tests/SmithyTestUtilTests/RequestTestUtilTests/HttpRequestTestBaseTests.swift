@@ -181,4 +181,14 @@ class HttpRequestTestBaseTests: HttpRequestTestBase {
 
         _ = try await builder.build().execute(input: input)
     }
+
+    func testRequiredQueryItemGivenByNameMatchesItemWithAValue() {
+        let actual = [URIQueryItem(name: "foo", value: "bar")]
+        assertRequiredQueryItems([URIQueryItem(name: "foo", value: nil)], actual)
+    }
+
+    func testForbiddenQueryItemGivenByNamePassesWhenNameIsAbsent() {
+        let actual = [URIQueryItem(name: "other", value: "bar")]
+        assertForbiddenQueryItems([URIQueryItem(name: "foo", value: nil)], actual)
+    }
 }
