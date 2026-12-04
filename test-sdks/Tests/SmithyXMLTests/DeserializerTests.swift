@@ -118,6 +118,27 @@ final class DeserializerTests: XCTestCase {
         XCTAssertEqual(shape.blob, Data("value".utf8))
     }
 
+    func test_blob_itRejectsInvalidBase64() {
+        for text in ["dmFs*dWU=", "!!!!", "not base64"] {
+            XCTAssertThrowsError(try deserialize("<TestShape><blob>\(text)</blob></TestShape>"), text)
+        }
+    }
+
+    func test_epochSeconds_itRejectsNonSmithyValues() {
+        for text in ["nan", "inf", "0x1p3", "1e400"] {
+            XCTAssertThrowsError(
+                try deserialize("<TestShape><epochSeconds>\(text)</epochSeconds></TestShape>"), text
+            )
+        }
+    }
+
+    func test_scalars_itTrimsWhitespaceFromNonStringValues() throws {
+        let shape = try deserialize("<TestShape><integer> 42\n</integer><boolean>\ttrue </boolean></TestShape>")
+
+        XCTAssertEqual(shape.integer, 42)
+        XCTAssertEqual(shape.boolean, true)
+    }
+
     // MARK: - Structures
 
     func test_struct_itUsesXMLNameForMembers() throws {
@@ -339,6 +360,53 @@ final class DeserializerTests: XCTestCase {
         XCTAssertEqual(error.message, "Bad thing")
     }
 
+    func test_finish_itChecksTheRestOfTheXMLAfterAChild() throws {
+        // The error must be more than one parser chunk after the result, or it is found when the result is read.
+        let result = "<GetThingResponse><GetThingResult><string>x</string></GetThingResult>\(padding)"
+        let truncated = result + "<ResponseMeta"
+        let wrongEnd = result + "</Wrong>"
+        for xml in [truncated, wrongEnd] {
+            let subject = try Deserializer(data: Data(xml.utf8))
+            var shape = TestShape()
+            try subject.child(named: "GetThingResult").readStruct(TestShape.schema, &shape)
+            XCTAssertEqual(shape.string, "x")
+            XCTAssertThrowsError(try subject.finish(), xml)
+        }
+    }
+
+    func test_finish_itFinishesNestedChildren() throws {
+        let xml = """
+        <Response>
+            <Errors><Error><Code>InvalidThing</Code></Error>\(padding)<Error><Code>Other</Code></Error></Errors>
+            <RequestID>abc</RequestID>
+        </Response>
+        <extra/>
+        """
+        let subject = try Deserializer(data: Data(xml.utf8))
+        var error = ErrorShape()
+        try subject.child(named: "Errors").child(named: "Error").readStruct(ErrorShape.schema, &error)
+
+        XCTAssertEqual(error.code, "InvalidThing")
+        XCTAssertThrowsError(try subject.finish())
+    }
+
+    func test_child_itReadsASiblingAfterAnEarlierChild() throws {
+        let xml = """
+        <ErrorResponse>
+            <Error><Code>InvalidThing</Code></Error>
+            <RequestId>abc</RequestId>
+        </ErrorResponse>
+        """
+        let subject = try Deserializer(data: Data(xml.utf8))
+        var error = ErrorShape()
+        try subject.child(named: "Error").readStruct(ErrorShape.schema, &error)
+        let requestID = try subject.child(named: "RequestId").readString(Prelude.stringSchema)
+        try subject.finish()
+
+        XCTAssertEqual(error.code, "InvalidThing")
+        XCTAssertEqual(requestID, "abc")
+    }
+
     // MARK: - Invalid & hostile XML
 
     func test_invalidXML_itThrowsForMalformedXML() {
@@ -352,6 +420,29 @@ final class DeserializerTests: XCTestCase {
         <?xml version="1.0"?>
         <!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;&lol;&lol;">]>
         <TestShape><string>&lol2;</string></TestShape>
+        """
+        XCTAssertThrowsError(try deserialize(xml))
+    }
+
+    func test_doctype_itAcceptsADeclarationWithoutAnInternalSubset() throws {
+        for doctype in ["<!DOCTYPE TestShape SYSTEM \"file:///etc/passwd\">", "<!DOCTYPE TestShape []>"] {
+            let xml = "<?xml version=\"1.0\"?>\(doctype)<TestShape><string>value</string></TestShape>"
+            XCTAssertEqual(try deserialize(xml).string, "value", doctype)
+        }
+    }
+
+    func test_invalidXML_itRejectsAttributeDeclarations() {
+        let xml = """
+        <!DOCTYPE TestShape [<!ATTLIST TestShape attr CDATA "injected">]>
+        <TestShape/>
+        """
+        XCTAssertThrowsError(try deserialize(xml))
+    }
+
+    func test_invalidXML_itRejectsUndefinedEntitiesWithAnExternalDTD() {
+        let xml = """
+        <!DOCTYPE TestShape SYSTEM "test.dtd">
+        <TestShape><string>&undefined;</string></TestShape>
         """
         XCTAssertThrowsError(try deserialize(xml))
     }
@@ -438,6 +529,9 @@ final class DeserializerTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Ignored XML larger than the parser's chunk size, so that XML after it is parsed later.
+    private let padding = "<ignored>" + String(repeating: " ", count: 20_000) + "</ignored>"
 
     private func deserialize(_ xml: String) throws -> TestShape {
         try TestShape.deserialize(Deserializer(data: Data(xml.utf8)))
