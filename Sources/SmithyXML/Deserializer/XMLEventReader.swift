@@ -69,7 +69,6 @@ final class XMLEventReader {
             self.offset = data.endIndex
             return
         }
-        guard data.count <= Int(Int32.max) else { throw SerializerError("XML document is too large to parse") }
         _ = Self.libxml2Initialized
 
         var handler = Self.saxHandler
@@ -81,7 +80,8 @@ final class XMLEventReader {
 
         // XML_PARSE_NOENT substitutes the predefined entities (&amp; etc.) in attribute values, which
         // libxml2 otherwise passes through re-encoded as character references.  No other entities can be
-        // substituted, because documents with a DTD are rejected and the handler has no getEntity callback.
+        // substituted, because entity declarations are rejected and the handler has no getEntity callback.
+        // An external DTD is never loaded, because the handler has no externalSubset callback.
         // XML_PARSE_NONET prohibits any network access by the parser.
         let options = XML_PARSE_NOENT.rawValue | XML_PARSE_NONET.rawValue
         _ = xmlCtxtUseOptions(parserContext, Int32(options))
@@ -169,6 +169,7 @@ final class XMLEventReader {
     /// Feeds the next chunk of data to the parser.
     private func feed() throws {
         guard let parserContext else { return }
+        // The chunk size, not the size of the document, must fit in the Int32 that libxml2 takes.
         let end = data.index(offset, offsetBy: Self.chunkSize, limitedBy: data.endIndex) ?? data.endIndex
         let isLast = end == data.endIndex
         let result = data[offset..<end].withUnsafeBytes { buffer in
@@ -221,6 +222,10 @@ final class XMLEventReader {
         } else {
             events.append(.text(Array(buffer)))
         }
+    }
+
+    private func failForDeclaration() {
+        fail("XML with declarations in a document type declaration is not supported")
     }
 
     private static func reader(_ context: UnsafeMutableRawPointer?) -> XMLEventReader? {
@@ -282,14 +287,22 @@ final class XMLEventReader {
             XMLEventReader.reader(context)?.didReceiveCharacters(chars, length)
         }
 
-        // Documents with a DTD are rejected, so no entities other than the predefined ones are ever expanded.
-        handler.internalSubset = { context, _, _, _ in
-            XMLEventReader.reader(context)?.fail("XML with a document type declaration is not supported")
-        }
+        // A document type declaration is allowed, but any declaration in its internal subset is rejected, so no
+        // entities other than the predefined ones are ever expanded and no attribute defaults are added.
+        handler.entityDecl = { context, _, _, _, _, _ in XMLEventReader.reader(context)?.failForDeclaration() }
+        handler.unparsedEntityDecl = { context, _, _, _, _ in XMLEventReader.reader(context)?.failForDeclaration() }
+        handler.attributeDecl = { context, _, _, _, _, _, _ in XMLEventReader.reader(context)?.failForDeclaration() }
+        handler.elementDecl = { context, _, _, _ in XMLEventReader.reader(context)?.failForDeclaration() }
+        handler.notationDecl = { context, _, _, _ in XMLEventReader.reader(context)?.failForDeclaration() }
 
         // Record parser errors rather than letting libxml2 print them.
         handler.serror = { context, error in
-            guard let reader = XMLEventReader.reader(context), reader.parserError == nil else { return }
+            guard let reader = XMLEventReader.reader(context) else { return }
+            // With a document type declaration, libxml2 reports an undefined entity as a warning and drops it.
+            if error?.pointee.code == Int32(XML_WAR_UNDECLARED_ENTITY.rawValue) {
+                reader.fail("XML contains an undefined entity")
+            }
+            guard reader.parserError == nil else { return }
             let message = error?.pointee.message.map { String(cString: $0) } ?? "unknown error"
             reader.parserError = message.trimmingXMLWhitespace
         }
@@ -302,15 +315,21 @@ func isXMLWhitespace(_ byte: UInt8) -> Bool {
     byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D
 }
 
+extension BidirectionalCollection where Element == UInt8 {
+
+    /// These bytes with leading & trailing XML whitespace (space, tab, CR, LF) removed, without copying.
+    var trimmingXMLWhitespace: SubSequence {
+        guard let first = firstIndex(where: { !isXMLWhitespace($0) }),
+              let last = lastIndex(where: { !isXMLWhitespace($0) }) else { return self[endIndex...] }
+        return self[first...last]
+    }
+}
+
 extension String {
 
     /// This string with leading & trailing XML whitespace (space, tab, CR, LF) removed.
     var trimmingXMLWhitespace: String {
-        let bytes = Array(utf8)
-        guard let first = bytes.firstIndex(where: { !isXMLWhitespace($0) }),
-              let last = bytes.lastIndex(where: { !isXMLWhitespace($0) }) else { return "" }
-        // libxml2 always delivers UTF-8, so decoding can't fail.
         // swiftlint:disable:next optional_data_string_conversion
-        return String(decoding: bytes[first...last], as: UTF8.self)
+        String(decoding: utf8.trimmingXMLWhitespace, as: UTF8.self)
     }
 }

@@ -54,7 +54,8 @@ import protocol SmithySerialization.ShapeDeserializer
 ///
 /// The protocols wrap the shape being deserialized in protocol-specific elements, i.e.
 /// `<OperationResponse><OperationResult>...` for an `awsQuery` output, or `<ErrorResponse><Error>...` for
-/// an error.  Use ``child(named:)`` to reach the shape inside those wrappers.
+/// an error.  Use ``child(named:)`` to reach the shape inside those wrappers, then call ``finish()`` on the
+/// root deserializer once reading is done, so the rest of the XML is checked.
 @_spi(SchemaBasedSerde)
 public final class Deserializer: ShapeDeserializer {
     typealias Attribute = XMLEventReader.Attribute
@@ -83,6 +84,10 @@ public final class Deserializer: ShapeDeserializer {
 
     /// `true` if this deserializer reads the root element, so the rest of the XML is checked once it is read.
     private let isRoot: Bool
+
+    /// The deserializer most recently returned by ``child(named:)``, which is finished before this deserializer
+    /// reads further.
+    private var openChild: Deserializer?
 
     /// `true` once the content of this deserializer's elements has been read through the end.
     private var isFinished = false
@@ -132,12 +137,18 @@ public final class Deserializer: ShapeDeserializer {
     /// - Parameter name: The name of the child element, as written in the XML including any prefix.
     /// - Returns: A deserializer for the child element.
     public func child(named name: String) throws -> Deserializer {
-        guard case .element = position, !isFinished else { return Deserializer(reader: reader, position: .empty) }
+        try finishOpenChild()
+        guard case .element(let elementName, _) = position, !isFinished else {
+            return Deserializer(reader: reader, position: .empty)
+        }
         while true {
             switch try reader.next() {
             case .start(let childName, let attributes):
                 if childName == name {
-                    return Deserializer(reader: reader, position: .element(name: childName, attributes: attributes))
+                    let position = Position.element(name: childName, attributes: attributes)
+                    let child = Deserializer(reader: reader, position: position)
+                    openChild = child
+                    return child
                 }
                 try reader.skipRemainderOfElement()
             case .text:
@@ -146,7 +157,7 @@ public final class Deserializer: ShapeDeserializer {
                 try didFinish()
                 return Deserializer(reader: reader, position: .empty)
             case .endOfDocument:
-                throw SerializerError("XML ended inside element \(name)")
+                throw SerializerError("XML ended inside element \(elementName)")
             }
         }
     }
@@ -262,8 +273,9 @@ public final class Deserializer: ShapeDeserializer {
     }
 
     public func readBlob(_ schema: Schema) throws -> Data {
-        let text = try self.text(schema)
-        guard let data = Data(base64Encoded: text, options: .ignoreUnknownCharacters) else {
+        // Whitespace is allowed anywhere in the text (i.e. line breaks), but any other non-base64 character is an error.
+        let base64 = try textBytes(schema).filter { !isXMLWhitespace($0) }
+        guard let data = Data(base64Encoded: Data(base64)) else {
             throw SerializerError("\(schema.id): text is not valid base64")
         }
         return data
@@ -314,7 +326,7 @@ public final class Deserializer: ShapeDeserializer {
         let text = try trimmedText(schema)
         switch format {
         case .epochSeconds:
-            guard let seconds = Double(text) else {
+            guard let seconds: Double = Self.finiteFloatingPoint(text) else {
                 throw SerializerError("\(schema.id): \"\(text)\" is not a valid epoch-seconds timestamp")
             }
             return Date(timeIntervalSince1970: seconds)
@@ -337,6 +349,7 @@ public final class Deserializer: ShapeDeserializer {
     /// child element.  `body` reads the child through its end and returns `true`, or returns `false` and the
     /// child is skipped.  Text is ignored.
     private func readChildren(_ body: (String, [Attribute]) throws -> Bool) throws {
+        try finishOpenChild()
         guard !isFinished else { return }
         while true {
             switch try reader.next() {
@@ -421,11 +434,14 @@ public final class Deserializer: ShapeDeserializer {
         return (key, value)
     }
 
-    /// Reads through the end of this deserializer's element, if it hasn't been read already.
+    /// Reads through the end of this deserializer's element, if it hasn't been read already.  For the root
+    /// deserializer, the rest of the XML is then checked, and an error is thrown if it is not well-formed.
     ///
-    /// Called after a deserializer is passed to code that may not read all of it, i.e. a generated
-    /// `deserializeMember` that doesn't read members it doesn't recognize.
-    private func finish() throws {
+    /// Call this on the root deserializer after reading through ``child(named:)``, since reading a child does
+    /// not read the rest of its parent.  It is also called after a deserializer is passed to code that may not
+    /// read all of it, i.e. a generated `deserializeMember` that doesn't read members it doesn't recognize.
+    public func finish() throws {
+        try finishOpenChild()
         guard !isFinished else { return }
         switch position {
         case .element, .flattened:
@@ -434,6 +450,14 @@ public final class Deserializer: ShapeDeserializer {
         case .empty, .attribute:
             isFinished = true
         }
+    }
+
+    /// Finishes the deserializer last returned by ``child(named:)``, so the reader is positioned in this
+    /// deserializer's element again.
+    private func finishOpenChild() throws {
+        guard let openChild else { return }
+        self.openChild = nil
+        try openChild.finish()
     }
 
     private func didFinish() throws {
@@ -445,10 +469,22 @@ public final class Deserializer: ShapeDeserializer {
     ///
     /// An element with no text, i.e. `<a/>` or `<a></a>`, has empty text.  Child elements are skipped.
     private func text(_ schema: Schema?) throws -> String {
+        if case .attribute(let value) = position {
+            isFinished = true
+            return value
+        }
+        // libxml2 always delivers UTF-8, so decoding can't fail.
+        // swiftlint:disable:next optional_data_string_conversion
+        return String(decoding: try textBytes(schema), as: UTF8.self)
+    }
+
+    /// The text of the element or attribute being read, as UTF-8.
+    private func textBytes(_ schema: Schema?) throws -> [UInt8] {
+        try finishOpenChild()
         switch position {
         case .attribute(let value):
             isFinished = true
-            return value
+            return Array(value.utf8)
         case .element where !isFinished:
             var bytes = [UInt8]()
             while true {
@@ -459,9 +495,7 @@ public final class Deserializer: ShapeDeserializer {
                     try reader.skipRemainderOfElement()
                 case .end:
                     try didFinish()
-                    // libxml2 always delivers UTF-8, so decoding can't fail.
-                    // swiftlint:disable:next optional_data_string_conversion
-                    return String(decoding: bytes, as: UTF8.self)
+                    return bytes
                 case .endOfDocument:
                     throw SerializerError("XML ended inside an element")
                 }
@@ -474,7 +508,13 @@ public final class Deserializer: ShapeDeserializer {
 
     /// The text being read, with leading & trailing whitespace removed, for reading non-string values.
     private func trimmedText(_ schema: Schema) throws -> String {
-        try text(schema).trimmingXMLWhitespace
+        if case .attribute(let value) = position {
+            isFinished = true
+            return value.trimmingXMLWhitespace
+        }
+        // libxml2 always delivers UTF-8, so decoding can't fail.
+        // swiftlint:disable:next optional_data_string_conversion
+        return String(decoding: try textBytes(schema).trimmingXMLWhitespace, as: UTF8.self)
     }
 
     private func integer<T: FixedWidthInteger>(_ schema: Schema) throws -> T {
@@ -492,12 +532,18 @@ public final class Deserializer: ShapeDeserializer {
         case "Infinity": return .infinity
         case "-Infinity": return -.infinity
         default:
-            // Swift also parses "inf", "nan", and hex floats, none of which are valid in Smithy XML.
-            guard text.first.map({ $0.isNumber || $0 == "-" || $0 == "+" || $0 == "." }) == true,
-                  !text.contains("x"), !text.contains("X"), let value = T(text), value.isFinite else {
+            guard let value: T = Self.finiteFloatingPoint(text) else {
                 throw SerializerError("\(schema.id): \"\(text)\" is not a valid \(T.self)")
             }
             return value
         }
+    }
+
+    /// Parses a finite decimal number.  Returns `nil` for anything else, including "inf", "nan", and hex floats,
+    /// which Swift also parses but are not valid in Smithy XML, and values too large to represent.
+    private static func finiteFloatingPoint<T: BinaryFloatingPoint & LosslessStringConvertible>(_ text: String) -> T? {
+        guard text.first.map({ $0.isNumber || $0 == "-" || $0 == "+" || $0 == "." }) == true,
+              !text.contains("x"), !text.contains("X"), let value = T(text), value.isFinite else { return nil }
+        return value
     }
 }
