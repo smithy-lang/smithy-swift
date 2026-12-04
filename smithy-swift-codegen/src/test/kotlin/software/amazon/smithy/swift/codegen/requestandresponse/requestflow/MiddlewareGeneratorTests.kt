@@ -24,8 +24,6 @@ class MiddlewareGeneratorTests {
         val contents = writer.toString()
         val expectedGeneratedStructure = """
 public struct TestMiddleware {
-    public let id: Swift.String = "TestMiddleware"
-
     let test: Swift.String
 
     public init() {}

@@ -11,16 +11,13 @@ import ClientRuntime
 
 public struct MockSerializeMiddleware {
     public typealias MockSerializeMiddlewareCallback = (MockInput, HTTPRequestBuilder, Context) -> Void
-    public let id: String
     let headerName: String
     let headerValue: String
     let callback: MockSerializeMiddlewareCallback?
 
-    public init(id: String,
-                headerName: String,
+    public init(headerName: String,
                 headerValue: String,
                 callback: MockSerializeMiddlewareCallback? = nil) {
-        self.id = id
         self.headerName = headerName
         self.headerValue = headerValue
         self.callback = callback

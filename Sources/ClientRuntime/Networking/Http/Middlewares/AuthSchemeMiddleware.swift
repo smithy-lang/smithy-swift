@@ -15,8 +15,6 @@ import protocol SmithyHTTPAuthAPI.AuthScheme
 import struct SmithyHTTPAuthAPI.SelectedAuthScheme
 
 public struct AuthSchemeMiddleware<OperationStackOutput> {
-    public let id: String = "AuthSchemeMiddleware"
-
     public init() {}
 }
 

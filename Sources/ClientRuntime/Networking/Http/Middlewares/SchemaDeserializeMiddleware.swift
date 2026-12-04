@@ -30,7 +30,6 @@ public struct SchemaDeserializeMiddleware<
     Output: DeserializableStruct,
     ClientProtocol: SmithySerialization.ClientProtocol
 > {
-    public var id: String = "Deserialize"
     let operation: Operation<Input, Output>
     let clientProtocol: ClientProtocol
 

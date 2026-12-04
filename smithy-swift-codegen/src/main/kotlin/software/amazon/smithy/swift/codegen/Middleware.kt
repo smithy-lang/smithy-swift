@@ -11,7 +11,6 @@ abstract class Middleware(
     private val writer: SwiftWriter,
     shapeSymbol: Symbol,
 ) {
-    open val id: String get() = typeName
     open val typeName: String = "${shapeSymbol.name}Middleware"
     open val properties: MutableMap<String, Symbol> = mutableMapOf()
 

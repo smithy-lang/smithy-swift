@@ -23,8 +23,6 @@ import protocol SmithySerialization.OperationProperties
 import protocol SmithySerialization.SerializableStruct
 
 public struct URLPathMiddleware<InputType, OutputType, RequestType: RequestMessage, ResponseType: ResponseMessage> {
-    public let id = "RPCv2CBOR.URLPathMiddleware"
-
     public init() {}
 }
 
