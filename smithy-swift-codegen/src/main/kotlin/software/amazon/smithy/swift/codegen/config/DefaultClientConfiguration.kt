@@ -65,6 +65,11 @@ class DefaultClientConfiguration : ClientConfiguration {
                 ClientRuntimeTypes.Core.ClientLogMode,
                 { it.format("\$N.defaultClientLogMode", ClientRuntimeTypes.Core.ClientConfigurationDefaults) },
             ),
+            ConfigProperty(
+                "disableClockSkewCorrection",
+                SwiftTypes.Bool,
+                { "false" },
+            ),
             ConfigProperty("endpoint", SwiftTypes.String.toOptional()),
             ConfigProperty(
                 "idempotencyTokenGenerator",
