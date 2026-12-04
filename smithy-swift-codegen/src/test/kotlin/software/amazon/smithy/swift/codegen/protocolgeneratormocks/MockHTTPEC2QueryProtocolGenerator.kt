@@ -7,11 +7,10 @@ package software.amazon.smithy.swift.codegen.protocolgeneratormocks
 
 import software.amazon.smithy.aws.traits.protocols.Ec2QueryTrait
 import software.amazon.smithy.model.pattern.UriPattern
-import software.amazon.smithy.model.shapes.MemberShape
 import software.amazon.smithy.model.shapes.OperationShape
-import software.amazon.smithy.model.shapes.Shape
 import software.amazon.smithy.model.shapes.ShapeId
 import software.amazon.smithy.model.traits.HttpTrait
+import software.amazon.smithy.swift.codegen.SwiftWriter
 import software.amazon.smithy.swift.codegen.integration.DefaultHTTPProtocolCustomizations
 import software.amazon.smithy.swift.codegen.integration.HTTPBindingProtocolGenerator
 import software.amazon.smithy.swift.codegen.integration.HttpBindingResolver
@@ -21,9 +20,12 @@ import software.amazon.smithy.swift.codegen.integration.HttpProtocolUnitTestRequ
 import software.amazon.smithy.swift.codegen.integration.HttpProtocolUnitTestResponseGenerator
 import software.amazon.smithy.swift.codegen.integration.ProtocolGenerator
 import software.amazon.smithy.swift.codegen.integration.protocols.core.StaticHttpBindingResolver
-import software.amazon.smithy.swift.codegen.requestandresponse.TestHttpProtocolClientGeneratorFactory
+import software.amazon.smithy.swift.codegen.swiftmodules.SmithyEC2QueryTypes
 
-class MockEC2QueryHTTPProtocolCustomizations : DefaultHTTPProtocolCustomizations()
+class MockEC2QueryHTTPProtocolCustomizations : DefaultHTTPProtocolCustomizations() {
+    override fun renderClientProtocol(writer: SwiftWriter): String =
+        writer.format("\$N(version: \"2020-01-08\")", SmithyEC2QueryTypes.HTTPClientProtocol)
+}
 
 class MockEC2QueryHttpBindingResolver(
     private val context: ProtocolGenerator.GenerationContext,
@@ -79,12 +81,4 @@ class MockHTTPEC2QueryProtocolGenerator : HTTPBindingProtocolGenerator(MockEC2Qu
             getProtocolHttpBindingResolver(ctx, defaultContentType),
         ).generateProtocolTests()
     }
-
-    override fun httpBodyMembers(
-        ctx: ProtocolGenerator.GenerationContext,
-        shape: Shape,
-    ): List<MemberShape> =
-        shape
-            .members()
-            .toList()
 }

@@ -8,12 +8,12 @@ package software.amazon.smithy.swift.codegen.requestandresponse.requestflow
 import io.kotest.matchers.string.shouldContainOnlyOnce
 import org.junit.jupiter.api.Test
 import software.amazon.smithy.swift.codegen.getFileContents
-import software.amazon.smithy.swift.codegen.protocolspecificserde.xml.setupTests
+import software.amazon.smithy.swift.codegen.protocolgeneratormocks.setupRestXMLTests
 
 class RetryMiddlewareTests {
     @Test
     fun `generates operation with retry middleware`() {
-        val context = setupTests("Isolated/contentmd5checksum.smithy", "aws.protocoltests.restxml#RestXml")
+        val context = setupRestXMLTests("Isolated/contentmd5checksum.smithy", "aws.protocoltests.restxml#RestXml")
         val contents = getFileContents(context.manifest, "RestXml/Sources/RestXml/RestXmlProtocolClient.swift")
         val expectedContents = """
         builder.retryStrategy(self.retryStrategy)

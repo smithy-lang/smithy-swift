@@ -13,7 +13,6 @@ import software.amazon.smithy.model.Model
 import software.amazon.smithy.model.transform.ModelTransformer
 import software.amazon.smithy.swift.codegen.core.GenerationContext
 import software.amazon.smithy.swift.codegen.integration.SwiftIntegration
-import software.amazon.smithy.swift.codegen.integration.serde.SerdeUtils
 import software.amazon.smithy.swift.codegen.model.AddOperationShapes
 import software.amazon.smithy.swift.codegen.model.EquatableConformanceTransformer
 import software.amazon.smithy.swift.codegen.model.NeedsReaderWriterTransformer
@@ -92,9 +91,8 @@ class SwiftCodegenPlugin : SmithyBuildPlugin {
 
         val enabledIntegrations = getEnabledIntegrations(context.model, swiftSettings)
 
-        // Write the model as JSON AST, before any preprocessing occurs
-        // Only write JSON model if schema-based is in use and JSON model wasn't provided
-        if (SerdeUtils.useSchemaBased(swiftSettings, context.model) && swiftSettings.modelPath == null) {
+        // Write the model as JSON AST, before any preprocessing occurs, unless a JSON model was provided
+        if (swiftSettings.modelPath == null) {
             ModelWriter().write(context.model, context.fileManifest, swiftSettings)
         }
 

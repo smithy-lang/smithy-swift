@@ -25,9 +25,6 @@ import software.amazon.smithy.swift.codegen.integration.CustomDebugStringConvert
 import software.amazon.smithy.swift.codegen.integration.CustomDebugStringConvertibleGenerator.Companion.isSensitive
 import software.amazon.smithy.swift.codegen.integration.ProtocolGenerator
 import software.amazon.smithy.swift.codegen.integration.SwiftIntegration
-import software.amazon.smithy.swift.codegen.integration.UnionCustomDebugStringConvertibleGenerator
-import software.amazon.smithy.swift.codegen.integration.UnionCustomDebugStringConvertibleGenerator.Companion.needsRedactingDebugDescription
-import software.amazon.smithy.swift.codegen.integration.serde.SerdeUtils
 import software.amazon.smithy.swift.codegen.model.hasTrait
 import java.util.logging.Logger
 
@@ -77,13 +74,6 @@ class DirectedSwiftCodegen(
 
         context.protocolGenerator?.apply {
             val ctx = ProtocolGenerator.GenerationContext(settings, model, service, symbolProvider, integrations, this.protocol, writers)
-            LOGGER.info("[${service.id}] Generating serde for protocol ${this.protocol}")
-            generateSerializers(ctx)
-            generateDeserializers(ctx)
-            generateMessageMarshallable(ctx)
-            generateMessageUnmarshallable(ctx)
-            generateCodableConformanceForNestedTypes(ctx)
-
             initializeMiddleware(ctx)
 
             LOGGER.info("[${service.id}] Generating unit tests for protocol ${this.protocol}")
@@ -123,14 +113,6 @@ class DirectedSwiftCodegen(
         writers.useShapeWriter(shape) { writer: SwiftWriter ->
             StructureGenerator(model, symbolProvider, writer, shape, settings, protocolGenerator?.serviceErrorProtocolSymbol).render()
         }
-
-        if (!SerdeUtils.useSchemaBased(settings, model)) {
-            if (shape.hasTrait<SensitiveTrait>() || shape.members().any { it.isSensitive(model) }) {
-                writers.useShapeExtensionWriter(shape, "CustomDebugStringConvertible") { writer: SwiftWriter ->
-                    CustomDebugStringConvertibleGenerator(symbolProvider, writer, shape, model).render()
-                }
-            }
-        }
     }
 
     override fun generateError(directive: GenerateErrorDirective<GenerationContext, SwiftSettings>) {
@@ -161,12 +143,6 @@ class DirectedSwiftCodegen(
         val symbolProvider = directive.symbolProvider()
         val writers = context.writerDelegator()
         writers.useShapeWriter(shape) { writer: SwiftWriter -> UnionGenerator(model, symbolProvider, writer, shape, settings).render() }
-
-        if (!SerdeUtils.useSchemaBased(settings, model) && shape.needsRedactingDebugDescription(model)) {
-            writers.useShapeExtensionWriter(shape, "CustomDebugStringConvertible") { writer: SwiftWriter ->
-                UnionCustomDebugStringConvertibleGenerator(symbolProvider, writer, shape, model).render()
-            }
-        }
     }
 
     override fun generateEnumShape(directive: GenerateEnumDirective<GenerationContext, SwiftSettings>) {

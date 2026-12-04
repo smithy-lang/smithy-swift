@@ -43,7 +43,7 @@ final class UnionDebugDescriptionTests: XCTestCase {
     func test_sensitiveUnion_isFullyRedacted() {
         for union: Types.SensitiveUnion in [.a("visible-value"), .b(42)] {
             let description = String(describing: union)
-            XCTAssertEqual(description, "CONTENT_REDACTED")
+            XCTAssertEqual(description, "[CONTENT_REDACTED]")
         }
     }
 

@@ -8,9 +8,6 @@ package software.amazon.smithy.swift.codegen.integration
 import software.amazon.smithy.codegen.core.Symbol
 import software.amazon.smithy.model.shapes.OperationShape
 import software.amazon.smithy.model.shapes.ServiceShape
-import software.amazon.smithy.model.shapes.Shape
-import software.amazon.smithy.model.traits.TimestampFormatTrait
-import software.amazon.smithy.protocoltests.traits.HttpRequestTestCase
 import software.amazon.smithy.swift.codegen.SwiftWriter
 
 interface HTTPProtocolCustomizable {
@@ -39,19 +36,11 @@ interface HTTPProtocolCustomizable {
         serviceConfig: ServiceConfig,
     ): HttpProtocolServiceClient
 
-    fun customRenderBodyComparison(
-        test: HttpRequestTestCase,
-    ): ((SwiftWriter, HttpRequestTestCase, Symbol, Shape, String, String) -> Unit)? = null
-
-    fun alwaysHasHttpBody(): Boolean = false
-
-    interface ServiceErrorCustomRenderer {
-        fun render(writer: SwiftWriter)
-    }
-
-    fun renderClientProtocol(writer: SwiftWriter): String {
-        TODO("Not yet implemented")
-    }
+    /**
+     * Renders the client protocol that serializes requests & deserializes responses for the service.
+     * A protocol implements this or the overload that takes the generation context.
+     */
+    fun renderClientProtocol(writer: SwiftWriter): String = error("${javaClass.simpleName} does not render a client protocol")
 
     /**
      * Renders the client protocol for a service, for protocols that need properties of the service,
@@ -71,17 +60,7 @@ interface HTTPProtocolCustomizable {
      */
     fun plugins(ctx: ProtocolGenerator.GenerationContext): List<Plugin> = plugins
 
-    fun serviceErrorCustomRenderer(ctx: ProtocolGenerator.GenerationContext): ServiceErrorCustomRenderer? = null
-
     val endpointMiddlewareSymbol: Symbol
-
-    val baseErrorSymbol: Symbol
-
-    val queryCompatibleUtilsSymbol: Symbol
-
-    val unknownServiceErrorSymbol: Symbol
-
-    val defaultTimestampFormat: TimestampFormatTrait.Format
 
     fun smokeTestGenerator(ctx: ProtocolGenerator.GenerationContext): SmokeTestGenerator
 }
