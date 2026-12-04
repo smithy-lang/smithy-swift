@@ -26,14 +26,14 @@ open class RpcV2CborProtocolGenerator(
     operationEndpointResolverMiddlewareFactory: ((ProtocolGenerator.GenerationContext, Symbol) -> MiddlewareRenderable)? = null,
     userAgentMiddlewareFactory: ((ProtocolGenerator.GenerationContext) -> MiddlewareRenderable)? = null,
     serviceErrorProtocolSymbolOverride: Symbol? = null,
-    clockSkewProviderSymbolOverride: Symbol? = null,
+    clockSkewErrorClassifierSymbolOverride: Symbol? = null,
     retryErrorInfoProviderSymbolOverride: Symbol? = null,
 ) : SmithyHTTPBindingProtocolGenerator(
         customizations,
         operationEndpointResolverMiddlewareFactory,
         userAgentMiddlewareFactory,
         serviceErrorProtocolSymbolOverride,
-        clockSkewProviderSymbolOverride,
+        clockSkewErrorClassifierSymbolOverride,
         retryErrorInfoProviderSymbolOverride,
     ) {
     override val defaultContentType = "application/cbor"

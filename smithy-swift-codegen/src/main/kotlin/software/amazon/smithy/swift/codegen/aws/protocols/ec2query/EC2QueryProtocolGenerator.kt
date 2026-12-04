@@ -25,14 +25,14 @@ open class EC2QueryProtocolGenerator(
     operationEndpointResolverMiddlewareFactory: ((ProtocolGenerator.GenerationContext, Symbol) -> MiddlewareRenderable)? = null,
     userAgentMiddlewareFactory: ((ProtocolGenerator.GenerationContext) -> MiddlewareRenderable)? = null,
     serviceErrorProtocolSymbolOverride: Symbol? = null,
-    clockSkewProviderSymbolOverride: Symbol? = null,
+    clockSkewErrorClassifierSymbolOverride: Symbol? = null,
     retryErrorInfoProviderSymbolOverride: Symbol? = null,
 ) : SmithyHTTPBindingProtocolGenerator(
         customizations,
         operationEndpointResolverMiddlewareFactory,
         userAgentMiddlewareFactory,
         serviceErrorProtocolSymbolOverride,
-        clockSkewProviderSymbolOverride,
+        clockSkewErrorClassifierSymbolOverride,
         retryErrorInfoProviderSymbolOverride,
     ) {
     override val defaultContentType = "application/x-www-form-urlencoded"

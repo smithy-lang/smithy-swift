@@ -16,7 +16,12 @@ import software.amazon.smithy.swift.codegen.middleware.MiddlewareRenderable
 class ClockSkewMiddleware(
     val model: Model,
     val symbolProvider: SymbolProvider,
-    val clockSkewProviderSymbol: Symbol,
+    val clockSkewErrorClassifierSymbol: Symbol,
+    /**
+     * Swift expression for the client's `ClientSkew?`. Defaults to the client class's property;
+     * presigners, which render in a context without `self.clientSkew`, pass the name of a local.
+     */
+    val clientSkewExpression: String = "self.clientSkew",
 ) : MiddlewareRenderable {
     override val name = "ClockSkewMiddleware"
 
@@ -26,6 +31,7 @@ class ClockSkewMiddleware(
         op: OperationShape,
         operationStackName: String,
     ) {
-        writer.write("builder.clockSkewProvider(\$N.provider())", clockSkewProviderSymbol)
+        writer.write("builder.clientSkew(\$L)", clientSkewExpression)
+        writer.write("builder.clockSkewErrorClassifier(\$N.classifier())", clockSkewErrorClassifierSymbol)
     }
 }

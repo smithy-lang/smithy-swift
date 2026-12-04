@@ -16,6 +16,13 @@ public extension Context {
         set { set(key: estimatedSkewKey, value: newValue) }
     }
 
+    /// The clock skew (`AttemptSkew` in the Clock Skew Correction SEP) applied to the signing time of the
+    /// current attempt of an operation.
+    var attemptClockSkew: TimeInterval? {
+        get { get(key: attemptClockSkewKey) }
+        set { set(key: attemptClockSkewKey, value: newValue) }
+    }
+
     var socketTimeout: TimeInterval? {
         get { get(key: socketTimeoutKey) }
         set { set(key: socketTimeoutKey, value: newValue) }
@@ -32,4 +39,5 @@ public extension ContextBuilder {
 }
 
 private let estimatedSkewKey = AttributeKey<TimeInterval>(name: "estimatedSkewKey")
+private let attemptClockSkewKey = AttributeKey<TimeInterval>(name: "attemptClockSkewKey")
 private let socketTimeoutKey = AttributeKey<TimeInterval>(name: "socketTimeoutKey")
