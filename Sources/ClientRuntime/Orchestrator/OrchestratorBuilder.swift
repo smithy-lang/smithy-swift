@@ -41,7 +41,11 @@ public class OrchestratorBuilder<
     internal var retryStrategy: (any RetryStrategy)?
     internal var retryErrorInfoProvider: ((Error) -> RetryErrorInfo?)?
     internal var longPollingBackoffProvider: ((Context, RetryErrorInfo, Int) async -> TimeInterval?)?
-    internal var clockSkewProvider: (ClockSkewProvider<RequestType, ResponseType>)?
+    internal var clientSkew: ClientSkew?
+    internal var legacyClockSkewProvider:
+        (@Sendable (RequestType, ResponseType, Error, TimeInterval?) -> TimeInterval?)?
+    internal var clockSkewErrorClassifier: ClockSkewErrorClassifier?
+    internal var now: @Sendable () -> Date = { Date() }
     internal var telemetry: OrchestratorTelemetry?
     internal var selectAuthScheme: SelectAuthScheme?
     internal var applyEndpoint: (any ApplyEndpoint<RequestType>)?
@@ -133,11 +137,40 @@ public class OrchestratorBuilder<
         return self
     }
 
-    /// - Parameter clockSkewProvider: Function that turns operation errors into a clock skew value
+    /// Enables clock skew correction for operations run by this orchestrator.
+    ///
+    /// When no `ClientSkew` is set, clock skew correction is disabled.
+    /// - Parameter clientSkew: The client's skew state, shared by all operations on the client.
     /// - Returns: Builder
     @discardableResult
-    public func clockSkewProvider(_ clockSkewProvider: @escaping ClockSkewProvider<RequestType, ResponseType>) -> Self {
-        self.clockSkewProvider = clockSkewProvider
+    public func clientSkew(_ clientSkew: ClientSkew?) -> Self {
+        self.clientSkew = clientSkew
+        return self
+    }
+
+    /// Sets a legacy clock skew provider.
+    ///
+    /// A provider takes over clock skew handling for this orchestrator: the built-in correction is not used, and
+    /// the provider's result decides both the skew applied to signing and whether a failed attempt is retried.
+    /// - Parameter clockSkewProvider: Function that turns operation errors into a clock skew value
+    /// - Returns: Builder
+    @available(
+        *, deprecated,
+        message: "Clock skew correction is built into the client. Setting a provider uses the legacy behavior."
+    )
+    @discardableResult
+    public func clockSkewProvider(
+        _ clockSkewProvider: @escaping @Sendable (RequestType, ResponseType, Error, TimeInterval?) -> TimeInterval?
+    ) -> Self {
+        self.legacyClockSkewProvider = clockSkewProvider
+        return self
+    }
+
+    /// - Parameter clockSkewErrorClassifier: Function that determines whether an error's code can result from clock skew
+    /// - Returns: Builder
+    @discardableResult
+    public func clockSkewErrorClassifier(_ clockSkewErrorClassifier: @escaping ClockSkewErrorClassifier) -> Self {
+        self.clockSkewErrorClassifier = clockSkewErrorClassifier
         return self
     }
 

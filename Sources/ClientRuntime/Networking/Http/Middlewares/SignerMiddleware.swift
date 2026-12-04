@@ -51,9 +51,9 @@ extension SignerMiddleware: ApplySigner {
 
         var updatedSigningProperties = signingProperties
 
-        // Look up & apply any applicable clock skew for this request
-        if let clockSkew = await ClockSkewStore.shared.clockSkew(host: request.host) {
-            updatedSigningProperties.set(key: AttributeKey(name: "ClockSkew"), value: clockSkew)
+        // Apply the clock skew for this attempt, if any
+        if let clockSkew = attributes.attemptClockSkew {
+            updatedSigningProperties.set(key: SigningPropertyKeys.clockSkew, value: clockSkew)
         }
 
         // Check if CRT should be provided a pre-computed Sha256 SignedBodyValue
