@@ -27,7 +27,7 @@ abstract class SmithyHTTPBindingProtocolGenerator(
     private val operationEndpointResolverMiddlewareFactory: ((ProtocolGenerator.GenerationContext, Symbol) -> MiddlewareRenderable)? = null,
     private val userAgentMiddlewareFactory: ((ProtocolGenerator.GenerationContext) -> MiddlewareRenderable)? = null,
     serviceErrorProtocolSymbolOverride: Symbol? = null,
-    clockSkewProviderSymbolOverride: Symbol? = null,
+    clockSkewErrorClassifierSymbolOverride: Symbol? = null,
     retryErrorInfoProviderSymbolOverride: Symbol? = null,
 ) : HTTPBindingProtocolGenerator(customizations) {
     override val httpProtocolClientGeneratorFactory = SmithyHttpProtocolClientGeneratorFactory()
@@ -36,8 +36,8 @@ abstract class SmithyHTTPBindingProtocolGenerator(
         serviceErrorProtocolSymbolOverride?.let { serviceErrorProtocolSymbol = it }
     }
 
-    override val clockSkewProviderSymbol: Symbol =
-        clockSkewProviderSymbolOverride ?: ProtocolGenerator.DefaultClockSkewProviderSymbol
+    override val clockSkewErrorClassifierSymbol: Symbol =
+        clockSkewErrorClassifierSymbolOverride ?: ProtocolGenerator.DefaultClockSkewErrorClassifierSymbol
 
     override val retryErrorInfoProviderSymbol: Symbol =
         retryErrorInfoProviderSymbolOverride ?: ProtocolGenerator.DefaultRetryErrorInfoProviderSymbol

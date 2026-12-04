@@ -154,7 +154,9 @@ let package = Package(
         .testTarget(
             name: "SmithyFormURLTests",
             dependencies: [
+                .product(name: "Smithy", package: "smithy-swift"),
                 .product(name: "SmithyFormURL", package: "smithy-swift"),
+                .product(name: "SmithySerialization", package: "smithy-swift"),
                 .product(name: "ClientRuntime", package: "smithy-swift"),
             ]
         ),
@@ -168,6 +170,7 @@ let package = Package(
             name: "SmithyTestUtilTests",
             dependencies: [
                 .product(name: "SmithyTestUtil", package: "smithy-swift"),
+                .product(name: "SmithyStreams", package: "smithy-swift"),
                 .product(name: "SmithyEventStreams", package: "smithy-swift"),
                 .product(name: "SmithyEventStreamsAPI", package: "smithy-swift"),
             ]

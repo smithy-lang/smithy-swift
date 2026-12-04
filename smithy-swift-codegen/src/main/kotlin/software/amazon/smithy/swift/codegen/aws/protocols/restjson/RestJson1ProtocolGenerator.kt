@@ -22,14 +22,14 @@ open class RestJson1ProtocolGenerator(
     operationEndpointResolverMiddlewareFactory: ((ProtocolGenerator.GenerationContext, Symbol) -> MiddlewareRenderable)? = null,
     userAgentMiddlewareFactory: ((ProtocolGenerator.GenerationContext) -> MiddlewareRenderable)? = null,
     serviceErrorProtocolSymbolOverride: Symbol? = null,
-    clockSkewProviderSymbolOverride: Symbol? = null,
+    clockSkewErrorClassifierSymbolOverride: Symbol? = null,
     retryErrorInfoProviderSymbolOverride: Symbol? = null,
 ) : SmithyHTTPBindingProtocolGenerator(
         customizations,
         operationEndpointResolverMiddlewareFactory,
         userAgentMiddlewareFactory,
         serviceErrorProtocolSymbolOverride,
-        clockSkewProviderSymbolOverride,
+        clockSkewErrorClassifierSymbolOverride,
         retryErrorInfoProviderSymbolOverride,
     ) {
     override val defaultContentType = "application/json"
@@ -70,5 +70,6 @@ open class RestJson1ProtocolGenerator(
         // Remove this middleware as it will be handled by HTTP binding serializers
         operationMiddleware.removeMiddleware(operation, "OperationInputUrlPathMiddleware")
         operationMiddleware.removeMiddleware(operation, "OperationInputQueryItemMiddleware")
+        operationMiddleware.removeMiddleware(operation, "OperationInputHeadersMiddleware")
     }
 }
