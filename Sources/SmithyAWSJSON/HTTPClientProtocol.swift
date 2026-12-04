@@ -65,6 +65,10 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
         requestBuilder: HTTPRequestBuilder,
         context: Context
     ) throws where Input: SerializableStruct, Output: DeserializableStruct {
+        // AWS JSON requests are always sent to the root path.
+        // Endpoint resolution reads the path from the context.
+        context.path = "/"
+
         let serializer = try codec.makeSerializer()
         try input.serialize(serializer)
         let data = try serializer.data
