@@ -15,8 +15,8 @@ class ProviderTests: HttpRequestTestBase {
 
     func orchestratorBuilder() -> OrchestratorBuilder<MockInput, MockOutput, HTTPRequest, HTTPResponse> {
         return TestOrchestrator.httpBuilder()
-            .serialize(MockSerializeMiddleware(id: "TestMiddleware", headerName: "TestName", headerValue: "TestValue"))
-            .deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: MockOutput.responseClosure(_:)))
+            .serialize(MockSerializeMiddleware(headerName: "TestName", headerValue: "TestValue"))
+            .deserialize(MockDeserializeMiddleware<MockOutput>(responseClosure: MockOutput.responseClosure(_:)))
     }
 
     func testURLPathProvider() {
@@ -35,7 +35,7 @@ class ProviderTests: HttpRequestTestBase {
         let builder = orchestratorBuilder()
         builder.attributes(context)
         builder.interceptors.add(URLPathMiddleware<MockInput, MockOutput>(MockInput.urlPathProvider(_:)))
-        builder.deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: MockOutput.responseClosure(_:)))
+        builder.deserialize(MockDeserializeMiddleware<MockOutput>(responseClosure: MockOutput.responseClosure(_:)))
         builder.executeRequest({ _, context in
             XCTAssertEqual(context.path, "/3")
             return HTTPResponse(body: ByteStream.noStream, statusCode: HTTPStatusCode.ok)
@@ -52,7 +52,7 @@ class ProviderTests: HttpRequestTestBase {
         let builder = orchestratorBuilder()
         builder.attributes(context)
         builder.serialize(QueryItemMiddleware<MockInput, MockOutput>(MockInput.queryItemProvider(_:)))
-        builder.deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: MockOutput.responseClosure(_:)))
+        builder.deserialize(MockDeserializeMiddleware<MockOutput>(responseClosure: MockOutput.responseClosure(_:)))
         builder.executeRequest({ request, context in
             XCTAssert(request.queryItems?.count == 1)
             XCTAssert(request.queryItems?.first(where: { queryItem in
@@ -79,7 +79,7 @@ class ProviderTests: HttpRequestTestBase {
         let builder = orchestratorBuilder()
         builder.attributes(context)
         builder.serialize(HeaderMiddleware<MockInput, MockOutput>(MockInput.headerProvider(_:)))
-        builder.deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: MockOutput.responseClosure(_:)))
+        builder.deserialize(MockDeserializeMiddleware<MockOutput>(responseClosure: MockOutput.responseClosure(_:)))
         builder.executeRequest({ (request, context) in
             XCTAssert(request.headers.headers.first(where: { header in
                 header.value == ["3"]
