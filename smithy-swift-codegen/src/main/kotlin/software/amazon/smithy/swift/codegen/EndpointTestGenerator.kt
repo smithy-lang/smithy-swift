@@ -25,6 +25,8 @@ import software.amazon.smithy.swift.codegen.utils.toLowerCamelCase
 
 /**
  * Generates code for EndpointResolver tests.
+ *
+ * The passed writer is expected to be opened with `useTestSuiteWriter`, which adds the imports that the tests use.
  */
 class EndpointTestGenerator(
     private val endpointTest: EndpointTestsTrait,
@@ -35,11 +37,6 @@ class EndpointTestGenerator(
         if (endpointTest.testCases.isEmpty()) {
             return 0
         }
-
-        writer.addImport(ctx.settings.moduleName, isTestable = true)
-        writer.addImport(SwiftDependency.SWIFT_TESTING.target)
-        // Unlike XCTest, Swift Testing does not re-export Foundation.
-        writer.addImport("Foundation")
 
         // used to filter out test params that are not valid
         val endpointParamsMembers =
@@ -60,7 +57,7 @@ class EndpointTestGenerator(
             endpointTest.testCases.forEach { testCase ->
                 writer.write("/// \$L", testCase.documentation)
                 writer.write("@Test")
-                writer.openBlock("func testResolve${++count}() throws {", "}") {
+                writer.openBlock("func resolve${++count}() throws {", "}") {
                     writer.openBlock("let endpointParams = \$N(", ")", EndpointTypes.EndpointParams) {
                         val applicableParams =
                             testCase.params.members
@@ -82,7 +79,13 @@ class EndpointTestGenerator(
                             }
                         }
                     }
-                    writer.write("let resolver = try \$N()", EndpointTypes.DefaultEndpointResolver).write("")
+                    // Qualified with the module name, since ClientRuntime also has a type named DefaultEndpointResolver.
+                    writer
+                        .write(
+                            "let resolver = try \$L.\$L()",
+                            ctx.settings.moduleName,
+                            EndpointTypes.DefaultEndpointResolver.name,
+                        ).write("")
 
                     testCase.expect.error.ifPresent { error ->
                         // Errors other than EndpointError.unresolved are thrown out of the test, failing it.
@@ -154,27 +157,27 @@ class EndpointTestGenerator(
     private fun generateValue(
         writer: SwiftWriter,
         value: Value,
-        delimeter: String,
+        delimiter: String,
     ) {
         when (value) {
             is StringValue -> {
-                writer.write("\$S$delimeter", value.toString())
+                writer.write("\$S$delimiter", value.toString())
             }
 
             is IntegerValue -> {
-                writer.write("\$L$delimeter", value.toString())
+                writer.write("\$L$delimiter", value.toString())
             }
 
             is BooleanValue -> {
-                writer.write("\$L$delimeter", value.toString())
+                writer.write("\$L$delimiter", value.toString())
             }
 
             is EmptyValue -> {
-                writer.write("nil$delimeter")
+                writer.write("nil$delimiter")
             }
 
             is ArrayValue -> {
-                writer.openBlock("[", "]$delimeter") {
+                writer.openBlock("[", "]$delimiter") {
                     value.values.forEachIndexed { idx, item ->
                         writer.call {
                             generateValue(writer, item, if (idx < value.values.count() - 1) "," else "")
@@ -187,7 +190,7 @@ class EndpointTestGenerator(
                 if (value.value.isEmpty()) {
                     writer.writeInline("[:]")
                 } else {
-                    writer.openBlock("[", "]$delimeter") {
+                    writer.openBlock("[", "]$delimiter") {
                         value.value.map { it.key to it.value }.forEachIndexed { idx, (first, second) ->
                             writer.writeInline("\$S: ", first.name)
                             writer.call {
