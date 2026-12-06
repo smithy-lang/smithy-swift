@@ -5,13 +5,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 
+import ClientRuntime
 import Smithy
 import SmithyHTTPAPI
-import XCTest
-import ClientRuntime
 @_spi(SmithyReadWrite) import SmithyTestUtil
+import Testing
 
-class ProviderTests: HttpRequestTestBase {
+@Suite
+struct ProviderTests {
 
     func orchestratorBuilder() -> OrchestratorBuilder<MockInput, MockOutput, HTTPRequest, HTTPResponse> {
         return TestOrchestrator.httpBuilder()
@@ -19,14 +20,16 @@ class ProviderTests: HttpRequestTestBase {
             .deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: MockOutput.responseClosure(_:)))
     }
 
-    func testURLPathProvider() {
+    @Test
+    func urlPathProvider() {
         var mockInput = MockInput()
         mockInput.value = 3
 
-        XCTAssert(MockInput.urlPathProvider(mockInput) == "/3")
+        #expect(MockInput.urlPathProvider(mockInput) == "/3")
     }
 
-    func testURLPathMiddleware() async throws {
+    @Test
+    func urlPathMiddleware() async throws {
         var mockInput = MockInput()
         mockInput.value = 3
 
@@ -37,13 +40,14 @@ class ProviderTests: HttpRequestTestBase {
         builder.interceptors.add(URLPathMiddleware<MockInput, MockOutput>(MockInput.urlPathProvider(_:)))
         builder.deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: MockOutput.responseClosure(_:)))
         builder.executeRequest({ _, context in
-            XCTAssertEqual(context.path, "/3")
+            #expect(context.path == "/3")
             return HTTPResponse(body: ByteStream.noStream, statusCode: HTTPStatusCode.ok)
         })
         _ = try await builder.build().execute(input: mockInput)
     }
 
-    func testQueryItemMiddleware() async throws {
+    @Test
+    func queryItemMiddleware() async throws {
         var mockInput = MockInput()
         mockInput.value = 3
 
@@ -54,23 +58,23 @@ class ProviderTests: HttpRequestTestBase {
         builder.serialize(QueryItemMiddleware<MockInput, MockOutput>(MockInput.queryItemProvider(_:)))
         builder.deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: MockOutput.responseClosure(_:)))
         builder.executeRequest({ request, context in
-            XCTAssert(request.queryItems?.count == 1)
-            XCTAssert(request.queryItems?.first(where: { queryItem in
-                queryItem.value == "3"
-            }) != nil)
+            #expect(request.queryItems?.count == 1)
+            #expect(request.queryItems?.contains { $0.value == "3" } == true)
             return HTTPResponse(body: ByteStream.noStream, statusCode: HTTPStatusCode.ok)
         })
         _ = try await builder.build().execute(input: mockInput)
     }
 
-    func testHeaderProvider() {
+    @Test
+    func headerProvider() {
         var mockInput = MockInput()
         mockInput.value = 3
 
-        XCTAssert(MockInput.headerProvider(mockInput).headers.count == 1)
+        #expect(MockInput.headerProvider(mockInput).headers.count == 1)
     }
 
-    func testHeaderMiddleware() async throws {
+    @Test
+    func headerMiddleware() async throws {
         var mockInput = MockInput()
         mockInput.value = 3
 
@@ -81,9 +85,7 @@ class ProviderTests: HttpRequestTestBase {
         builder.serialize(HeaderMiddleware<MockInput, MockOutput>(MockInput.headerProvider(_:)))
         builder.deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: MockOutput.responseClosure(_:)))
         builder.executeRequest({ (request, context) in
-            XCTAssert(request.headers.headers.first(where: { header in
-                header.value == ["3"]
-            }) != nil)
+            #expect(request.headers.headers.contains { $0.value == ["3"] })
             return HTTPResponse(body: ByteStream.noStream, statusCode: HTTPStatusCode.ok)
         })
         _ = try await builder.build().execute(input: mockInput)
