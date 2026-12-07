@@ -21,8 +21,6 @@ struct HTTPRequestProtocolTestSuiteOrchestratorTests: HTTPRequestProtocolTestSui
         public typealias InputType = SayHelloInput
         public typealias RequestType = HTTPRequest
 
-        public let id: Swift.String = "SayHelloInputURLHostMiddleware"
-
         let host: Swift.String?
 
         public init(host: Swift.String? = nil) {
@@ -40,8 +38,6 @@ struct HTTPRequestProtocolTestSuiteOrchestratorTests: HTTPRequestProtocolTestSui
         public typealias InputType = SayHelloInput
         public typealias RequestType = HTTPRequest
 
-        var id: String = "SayHelloInputQueryItemMiddleware"
-
         public func apply(input: HTTPRequestProtocolTestSuiteOrchestratorTests.SayHelloInput, builder: HTTPRequestBuilder, attributes: Context) throws {
             if let requiredQuery = input.requiredQuery {
                 builder.withQueryItem(URIQueryItem(name: "RequiredQuery".urlPercentEncoding(), value: String(requiredQuery).urlPercentEncoding()))
@@ -52,8 +48,6 @@ struct HTTPRequestProtocolTestSuiteOrchestratorTests: HTTPRequestProtocolTestSui
     struct SayHelloInputHeaderMiddleware: RequestMessageSerializer {
         public typealias InputType = SayHelloInput
         public typealias RequestType = HTTPRequest
-
-        var id: String = "SayHelloInputHeaderMiddleware"
 
         func apply(input: InputType, builder: RequestType.RequestBuilderType, attributes: Context) throws {
             builder.headers.add(name: "Content-Type", value: "application/json")
@@ -66,8 +60,6 @@ struct HTTPRequestProtocolTestSuiteOrchestratorTests: HTTPRequestProtocolTestSui
     struct SayHelloInputBodyMiddleware: RequestMessageSerializer {
         public typealias InputType = SayHelloInput
         public typealias RequestType = HTTPRequest
-
-        var id: String = "SayHelloInputBodyMiddleware"
 
         let rootNodeInfo: SmithyJSON.Writer.NodeInfo
         let inputWritingClosure: WritingClosure<SayHelloInput, SmithyJSON.Writer>
@@ -147,7 +139,7 @@ struct HTTPRequestProtocolTestSuiteOrchestratorTests: HTTPRequestProtocolTestSui
                     .withHost("\(attributes.hostPrefix ?? "")\(attributes.host ?? "")")
                     .build()
             })
-            .deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: { _ in MockOutput() }))
+            .deserialize(MockDeserializeMiddleware<MockOutput>(responseClosure: { _ in MockOutput() }))
             .executeRequest({ actual, attributes in
                 let queryItems = actual.destination.queryItems ?? []
                 let headers = actual.headers.headers

@@ -12,8 +12,6 @@ import class SmithyHTTPAPI.HTTPRequest
 import class SmithyHTTPAPI.HTTPRequestBuilder
 
 public struct BlobBodyMiddleware<OperationStackInput, OperationStackOutput> {
-    public let id: Swift.String = "BlobBodyMiddleware"
-
     let keyPath: KeyPath<OperationStackInput, Data?>
 
     public init(keyPath: KeyPath<OperationStackInput, Data?>) {

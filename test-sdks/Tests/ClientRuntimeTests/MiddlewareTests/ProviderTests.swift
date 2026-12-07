@@ -16,8 +16,8 @@ struct ProviderTests {
 
     func orchestratorBuilder() -> OrchestratorBuilder<MockInput, MockOutput, HTTPRequest, HTTPResponse> {
         return TestOrchestrator.httpBuilder()
-            .serialize(MockSerializeMiddleware(id: "TestMiddleware", headerName: "TestName", headerValue: "TestValue"))
-            .deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: MockOutput.responseClosure(_:)))
+            .serialize(MockSerializeMiddleware(headerName: "TestName", headerValue: "TestValue"))
+            .deserialize(MockDeserializeMiddleware<MockOutput>(responseClosure: MockOutput.responseClosure(_:)))
     }
 
     @Test
@@ -38,7 +38,7 @@ struct ProviderTests {
         let builder = orchestratorBuilder()
         builder.attributes(context)
         builder.interceptors.add(URLPathMiddleware<MockInput, MockOutput>(MockInput.urlPathProvider(_:)))
-        builder.deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: MockOutput.responseClosure(_:)))
+        builder.deserialize(MockDeserializeMiddleware<MockOutput>(responseClosure: MockOutput.responseClosure(_:)))
         builder.executeRequest({ _, context in
             #expect(context.path == "/3")
             return HTTPResponse(body: ByteStream.noStream, statusCode: HTTPStatusCode.ok)
@@ -56,7 +56,7 @@ struct ProviderTests {
         let builder = orchestratorBuilder()
         builder.attributes(context)
         builder.serialize(QueryItemMiddleware<MockInput, MockOutput>(MockInput.queryItemProvider(_:)))
-        builder.deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: MockOutput.responseClosure(_:)))
+        builder.deserialize(MockDeserializeMiddleware<MockOutput>(responseClosure: MockOutput.responseClosure(_:)))
         builder.executeRequest({ request, context in
             #expect(request.queryItems?.count == 1)
             #expect(request.queryItems?.contains { $0.value == "3" } == true)
@@ -83,7 +83,7 @@ struct ProviderTests {
         let builder = orchestratorBuilder()
         builder.attributes(context)
         builder.serialize(HeaderMiddleware<MockInput, MockOutput>(MockInput.headerProvider(_:)))
-        builder.deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: MockOutput.responseClosure(_:)))
+        builder.deserialize(MockDeserializeMiddleware<MockOutput>(responseClosure: MockOutput.responseClosure(_:)))
         builder.executeRequest({ (request, context) in
             #expect(request.headers.headers.contains { $0.value == ["3"] })
             return HTTPResponse(body: ByteStream.noStream, statusCode: HTTPStatusCode.ok)
