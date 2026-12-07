@@ -62,7 +62,7 @@ open class AWSQueryProtocolGenerator(
             // to the orchestrator
             operationMiddleware.removeMiddleware(operation, "DeserializeMiddleware")
 
-            // Remove these middlewares; the path is set by a plugin, and awsQuery binds no members
+            // Remove these middlewares; the client protocol sets the path, and awsQuery binds no members
             // to the query string or headers
             operationMiddleware.removeMiddleware(operation, "OperationInputUrlPathMiddleware")
             operationMiddleware.removeMiddleware(operation, "OperationInputQueryItemMiddleware")

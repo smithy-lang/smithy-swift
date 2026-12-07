@@ -69,6 +69,10 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
         )
         try input.serialize(serializer)
         requestBuilder.withBody(.data(try serializer.data))
+
+        // awsQuery requests are always sent to the path `/`.
+        requestBuilder.withPath("/")
+        context.path = requestBuilder.path
     }
 
     public func deserializeResponse<Input, Output>(
