@@ -7,14 +7,12 @@
 
 import Smithy
 import SmithyHTTPAPI
-@_spi(SmithyReadWrite) import SmithyReadWrite
 import ClientRuntime
 
-@_spi(SmithyReadWrite)
 public struct MockDeserializeMiddleware<OperationStackOutput> {
-    let responseClosure: WireResponseOutputClosure<HTTPResponse, OperationStackOutput>
+    let responseClosure: (HTTPResponse) async throws -> OperationStackOutput
 
-    public init(responseClosure: @escaping WireResponseOutputClosure<HTTPResponse, OperationStackOutput>) {
+    public init(responseClosure: @escaping (HTTPResponse) async throws -> OperationStackOutput) {
         self.responseClosure = responseClosure
     }
 }

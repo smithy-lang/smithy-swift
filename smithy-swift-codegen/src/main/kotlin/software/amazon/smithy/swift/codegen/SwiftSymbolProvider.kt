@@ -246,9 +246,7 @@ class SwiftSymbolProvider(
     }
 
     override fun documentShape(shape: DocumentShape): Symbol =
-        createSymbolBuilder(shape, "Document", "Smithy", SwiftDeclaration.STRUCT, true)
-            .addDependency(SwiftDependency.SMITHY_READ_WRITE)
-            .build()
+        createSymbolBuilder(shape, "Document", "Smithy", SwiftDeclaration.STRUCT, true).build()
 
     override fun serviceShape(shape: ServiceShape): Symbol {
         val name = swiftSettings.clientBaseName

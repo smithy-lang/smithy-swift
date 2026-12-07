@@ -123,31 +123,6 @@ extension ExampleClientTypes {
         contents.shouldContainOnlyOnce(expectedContents)
     }
 
-    @Test
-    fun `005 GreetingStruct codable`() {
-        val context =
-            setupTests(
-                listOf(
-                    "service-renames.smithy",
-                    "service-renames-namespace1.smithy",
-                    "service-renames-namespace2.smithy",
-                ),
-                "aws.protocoltests.restjson#RestJson",
-            )
-        val contents = getFileContents(context.manifest, "RestJson/Sources/RestJson/models/RenamedGreeting+ReadWrite.swift")
-        contents.shouldSyntacticSanityCheck()
-        val expectedContents = """
-extension RestJsonProtocolClientTypes.RenamedGreeting {
-
-    static func write(value: RestJsonProtocolClientTypes.RenamedGreeting?, to writer: SmithyJSON.Writer) throws {
-        guard let value else { return }
-        try writer["salutation"].write(value.salutation)
-    }
-}
-"""
-        contents.shouldContainOnlyOnce(expectedContents)
-    }
-
     private fun setupTests(
         smithyFiles: List<String>,
         serviceShapeId: String,
@@ -161,8 +136,6 @@ extension RestJsonProtocolClientTypes.RenamedGreeting {
                 emptyList(),
             )
         context.generator.generateProtocolClient(context.generationCtx)
-        context.generator.generateSerializers(context.generationCtx)
-        context.generator.generateCodableConformanceForNestedTypes(context.generationCtx)
         context.generationCtx.delegator.flushWriters()
         return context
     }

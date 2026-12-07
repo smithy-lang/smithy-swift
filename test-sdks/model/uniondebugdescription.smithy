@@ -4,7 +4,7 @@ namespace smithy.swift.tests.UnionDebugDescription
 
 use aws.protocols#restJson1
 
-// A non-schema-based service, so unions with sensitive content get a generated debugDescription.
+// A service with unions that have sensitive content, to check that their debugDescription is redacted.
 @restJson1
 service UnionDebugDescription {
     version: "2026-11-18"

@@ -5,9 +5,8 @@
 
 import Smithy
 import SmithyHTTPAPI
-@_spi(SmithyReadWrite) import SmithyReadWrite
-@_spi(SmithyReadWrite) import SmithyJSON
-@_spi(SmithyReadWrite) import SmithyTestUtil
+import Foundation
+import SmithyTestUtil
 import ClientRuntime
 import XCTest
 
@@ -58,22 +57,8 @@ class HttpRequestTestBaseTests: HttpRequestTestBase {
         public typealias InputType = SayHelloInput
         public typealias RequestType = HTTPRequest
 
-        let rootNodeInfo: SmithyJSON.Writer.NodeInfo
-        let inputWritingClosure: WritingClosure<SayHelloInput, SmithyJSON.Writer>
-
-        public init(
-            rootNodeInfo: SmithyJSON.Writer.NodeInfo,
-            inputWritingClosure: @escaping WritingClosure<SayHelloInput, SmithyJSON.Writer>
-        ) {
-            self.rootNodeInfo = rootNodeInfo
-            self.inputWritingClosure = inputWritingClosure
-        }
-
         func apply(input: InputType, builder: RequestType.RequestBuilderType, attributes: Context) throws {
-            let writer = SmithyJSON.Writer(nodeInfo: rootNodeInfo)
-            try writer.write(input, with: inputWritingClosure)
-            let body = ByteStream.data(try writer.data())
-            builder.withBody(body)
+            builder.withBody(ByteStream.data(try JSONEncoder().encode(input)))
         }
     }
 
@@ -100,10 +85,6 @@ class HttpRequestTestBaseTests: HttpRequestTestBase {
         private enum CodingKeys: String, CodingKey {
             case greeting
         }
-
-        static func write(value: SayHelloInput, to writer: SmithyJSON.Writer) throws {
-            try writer["greeting"].write(value.greeting)
-        }
     }
 
     // Mocks the code-generated unit test which includes testing for forbidden/required headers/queries
@@ -128,7 +109,7 @@ class HttpRequestTestBaseTests: HttpRequestTestBase {
             .serialize(SayHelloInputURLHostMiddleware(host: HttpRequestTestBaseTests.host))
             .serialize(SayHelloInputQueryItemMiddleware())
             .serialize(SayHelloInputHeaderMiddleware())
-            .serialize(SayHelloInputBodyMiddleware(rootNodeInfo: "", inputWritingClosure: SayHelloInput.write(value:to:)))
+            .serialize(SayHelloInputBodyMiddleware())
             .applyEndpoint({ request, _, attributes in
                 return request.toBuilder()
                     .withMethod(attributes.method)

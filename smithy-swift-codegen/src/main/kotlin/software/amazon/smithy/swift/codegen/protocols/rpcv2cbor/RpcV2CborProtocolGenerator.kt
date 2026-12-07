@@ -1,9 +1,7 @@
 package software.amazon.smithy.swift.codegen.protocols.rpcv2cbor
 
 import software.amazon.smithy.codegen.core.Symbol
-import software.amazon.smithy.model.shapes.MemberShape
 import software.amazon.smithy.model.shapes.OperationShape
-import software.amazon.smithy.model.shapes.Shape
 import software.amazon.smithy.model.shapes.ShapeId
 import software.amazon.smithy.model.traits.UnitTypeTrait
 import software.amazon.smithy.protocol.traits.Rpcv2CborTrait
@@ -51,18 +49,6 @@ open class RpcV2CborProtocolGenerator(
     ) {
         super.addProtocolSpecificMiddleware(ctx, operation)
 
-        // Remove these middlewares, they are handled by applying the ClientProtocol & Operation
-        // to the orchestrator
-        operationMiddleware.removeMiddleware(operation, "OperationInputBodyMiddleware")
-        operationMiddleware.removeMiddleware(operation, "DeserializeMiddleware")
-
-        // Remove this middleware as it will be handled by a RPCv2CBOR plugin
-        operationMiddleware.removeMiddleware(operation, "OperationInputUrlPathMiddleware")
-        operationMiddleware.removeMiddleware(operation, "OperationInputQueryItemMiddleware")
-
-        // Remove the header middleware if installed, modeled HTTP headers are not supported in RPCv2CBOR
-        operationMiddleware.removeMiddleware(operation, "OperationInputHeadersMiddleware")
-
         // The @streaming trait is on the union targeted by an input or output member, not on the structure itself.
         val hasEventStreamRequest = operation.isInputEventStream(ctx.model)
         val hasEventStreamResponse = operation.isOutputEventStream(ctx.model)
@@ -109,14 +95,6 @@ open class RpcV2CborProtocolGenerator(
             operationMiddleware.appendMiddleware(operation, ContentLengthMiddleware(ctx.model, true, false, false))
         }
     }
-
-    override fun httpBodyMembers(
-        ctx: ProtocolGenerator.GenerationContext,
-        shape: Shape,
-    ): List<MemberShape> =
-        shape
-            .members()
-            .toList()
 
     /**
      * @return whether the operation input does _not_ target the unit shape ([UnitTypeTrait.UNIT])
