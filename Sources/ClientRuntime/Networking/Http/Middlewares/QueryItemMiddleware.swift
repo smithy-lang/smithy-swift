@@ -10,8 +10,6 @@ import protocol Smithy.RequestMessageSerializer
 import SmithyHTTPAPI
 
 public struct QueryItemMiddleware<OperationStackInput, OperationStackOutput> {
-    public let id: String = "\(String(describing: OperationStackInput.self))QueryItemMiddleware"
-
     let queryItemProvider: QueryItemProvider<OperationStackInput>
 
     public init(_ queryItemProvider: @escaping QueryItemProvider<OperationStackInput>) {

@@ -13,8 +13,6 @@ import SmithyHTTPAPI
 public struct EnumBodyMiddleware<OperationStackInput,
                                  OperationStackOutput,
                                  Primitive: RawRepresentable> where Primitive.RawValue == String {
-    public let id: Swift.String = "EnumBodyMiddleware"
-
     let keyPath: KeyPath<OperationStackInput, Primitive?>
 
     public init(keyPath: KeyPath<OperationStackInput, Primitive?>) {

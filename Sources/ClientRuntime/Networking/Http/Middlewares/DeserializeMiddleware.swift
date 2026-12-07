@@ -12,7 +12,6 @@ import SmithyHTTPAPI
 
 @_spi(SmithyReadWrite)
 public struct DeserializeMiddleware<OperationStackOutput> {
-    public var id: String = "Deserialize"
     let wireResponseClosure: WireResponseOutputClosure<HTTPResponse, OperationStackOutput>
     let wireResponseErrorClosure: WireResponseErrorClosure<HTTPResponse>
 

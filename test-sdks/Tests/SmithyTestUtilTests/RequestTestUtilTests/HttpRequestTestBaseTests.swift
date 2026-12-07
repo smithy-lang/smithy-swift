@@ -18,8 +18,6 @@ class HttpRequestTestBaseTests: HttpRequestTestBase {
         public typealias InputType = SayHelloInput
         public typealias RequestType = HTTPRequest
 
-        public let id: Swift.String = "SayHelloInputURLHostMiddleware"
-
         let host: Swift.String?
 
         public init(host: Swift.String? = nil) {
@@ -37,8 +35,6 @@ class HttpRequestTestBaseTests: HttpRequestTestBase {
         public typealias InputType = SayHelloInput
         public typealias RequestType = HTTPRequest
 
-        var id: String = "SayHelloInputQueryItemMiddleware"
-
         public func apply(input: HttpRequestTestBaseTests.SayHelloInput, builder: HTTPRequestBuilder, attributes: Context) throws {
             if let requiredQuery = input.requiredQuery {
                 builder.withQueryItem(URIQueryItem(name: "RequiredQuery".urlPercentEncoding(), value: String(requiredQuery).urlPercentEncoding()))
@@ -49,8 +45,6 @@ class HttpRequestTestBaseTests: HttpRequestTestBase {
     struct SayHelloInputHeaderMiddleware: RequestMessageSerializer {
         public typealias InputType = SayHelloInput
         public typealias RequestType = HTTPRequest
-
-        var id: String = "SayHelloInputHeaderMiddleware"
 
         func apply(input: InputType, builder: RequestType.RequestBuilderType, attributes: Context) throws {
             builder.headers.add(name: "Content-Type", value: "application/json")
@@ -63,8 +57,6 @@ class HttpRequestTestBaseTests: HttpRequestTestBase {
     struct SayHelloInputBodyMiddleware: RequestMessageSerializer {
         public typealias InputType = SayHelloInput
         public typealias RequestType = HTTPRequest
-
-        var id: String = "SayHelloInputBodyMiddleware"
 
         let rootNodeInfo: SmithyJSON.Writer.NodeInfo
         let inputWritingClosure: WritingClosure<SayHelloInput, SmithyJSON.Writer>
@@ -143,7 +135,7 @@ class HttpRequestTestBaseTests: HttpRequestTestBase {
                     .withHost("\(attributes.hostPrefix ?? "")\(attributes.host ?? "")")
                     .build()
             })
-            .deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: { _ in MockOutput() }))
+            .deserialize(MockDeserializeMiddleware<MockOutput>(responseClosure: { _ in MockOutput() }))
             .executeRequest({ actual, attributes in
                 let forbiddenQueryParams = ["ForbiddenQuery"]
                 for forbiddenQueryParam in forbiddenQueryParams {
