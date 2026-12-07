@@ -27,8 +27,4 @@ struct Codec: SmithySerialization.Codec {
     func makeDeserializer(data: Data) throws -> any ShapeDeserializer {
         try SmithyXML.Deserializer(data: data)
     }
-
-    var serializerMediaType: String? { "application/x-www-form-urlencoded" }
-
-    var deserializerMediaType: String? { "text/xml" }
 }
