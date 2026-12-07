@@ -100,17 +100,11 @@ public final class Deserializer: ShapeDeserializer {
     ///   data are thrown when that part of the XML is read.
     public convenience init(data: Data) throws {
         let reader = try XMLEventReader(data: data)
-        var position = Position.empty
-        while true {
-            switch try reader.next() {
-            case .start(let name, let attributes):
-                position = .element(name: name, attributes: attributes)
-            case .text:
-                continue
-            case .end, .endOfDocument:
-                break
-            }
-            break
+        let position: Position
+        if case .start(let name, let attributes) = try reader.nextSkippingText() {
+            position = .element(name: name, attributes: attributes)
+        } else {
+            position = .empty
         }
         self.init(reader: reader, position: position, isRoot: true)
     }
@@ -141,25 +135,21 @@ public final class Deserializer: ShapeDeserializer {
         guard case .element(let elementName, _) = position, !isFinished else {
             return Deserializer(reader: reader, position: .empty)
         }
-        while true {
-            switch try reader.next() {
-            case .start(let childName, let attributes):
-                if childName == name {
-                    let position = Position.element(name: childName, attributes: attributes)
-                    let child = Deserializer(reader: reader, position: position)
-                    openChild = child
-                    return child
-                }
-                try reader.skipRemainderOfElement()
-            case .text:
-                continue
-            case .end:
-                try didFinish()
-                return Deserializer(reader: reader, position: .empty)
-            case .endOfDocument:
-                throw SerializerError("XML ended inside element \(elementName)")
-            }
+        var event = try reader.nextSkippingText()
+        while case .start(let childName, _) = event, childName != name {
+            try reader.skipRemainderOfElement()
+            event = try reader.nextSkippingText()
         }
+        if case .start(_, let attributes) = event {
+            let child = Deserializer(reader: reader, position: .element(name: name, attributes: attributes))
+            openChild = child
+            return child
+        }
+        guard case .end = event else {
+            throw SerializerError("XML ended inside element \(elementName)")
+        }
+        try didFinish()
+        return Deserializer(reader: reader, position: .empty)
     }
 
     // MARK: - Aggregate types
@@ -351,21 +341,17 @@ public final class Deserializer: ShapeDeserializer {
     private func readChildren(_ body: (String, [Attribute]) throws -> Bool) throws {
         try finishOpenChild()
         guard !isFinished else { return }
-        while true {
-            switch try reader.next() {
-            case .start(let name, let attributes):
-                if try !body(name, attributes) {
-                    try reader.skipRemainderOfElement()
-                }
-            case .text:
-                continue
-            case .end:
-                try didFinish()
-                return
-            case .endOfDocument:
-                throw SerializerError("XML ended inside an element")
+        var event = try reader.nextSkippingText()
+        while case .start(let name, let attributes) = event {
+            if try !body(name, attributes) {
+                try reader.skipRemainderOfElement()
             }
+            event = try reader.nextSkippingText()
         }
+        guard case .end = event else {
+            throw SerializerError("XML ended inside an element")
+        }
+        try didFinish()
     }
 
     /// Reads a run of adjacent elements with the same name, calling `body` with the start of each one.
@@ -374,19 +360,12 @@ public final class Deserializer: ShapeDeserializer {
     private func readFlattened(_ body: (String, [Attribute]) throws -> Void) throws {
         guard !isFinished, case .flattened(let runName, let firstAttributes, _) = position else { return }
         try body(runName, firstAttributes)
-        while true {
-            switch try reader.peek() {
-            case .start(let name, let attributes) where name == runName:
-                _ = try reader.next()
-                try body(name, attributes)
-            case .text:
-                // Text between elements is ignored by the enclosing element, so it may be read here.
-                _ = try reader.next()
-            case .start, .end, .endOfDocument:
-                isFinished = true
-                return
-            }
+        // Text between elements is ignored by the enclosing element, so it may be read here.
+        while case .start(let name, let attributes) = try reader.peekSkippingText(), name == runName {
+            _ = try reader.next()
+            try body(name, attributes)
         }
+        isFinished = true
     }
 
     /// Reads a child element, whose start was just read, with `consumer`.
@@ -487,19 +466,16 @@ public final class Deserializer: ShapeDeserializer {
             return Array(value.utf8)
         case .element where !isFinished:
             var bytes = [UInt8]()
-            while true {
-                switch try reader.next() {
-                case .text(let text):
-                    if bytes.isEmpty { bytes = text } else { bytes.append(contentsOf: text) }
-                case .start:
-                    try reader.skipRemainderOfElement()
-                case .end:
-                    try didFinish()
-                    return bytes
-                case .endOfDocument:
-                    throw SerializerError("XML ended inside an element")
-                }
+            var event = try reader.nextSkippingElements()
+            while case .text(let text) = event {
+                if bytes.isEmpty { bytes = text } else { bytes.append(contentsOf: text) }
+                event = try reader.nextSkippingElements()
             }
+            guard case .end = event else {
+                throw SerializerError("XML ended inside an element")
+            }
+            try didFinish()
+            return bytes
         case .element, .empty, .flattened:
             let id = schema.map { "\($0.id)" } ?? "map key"
             throw SerializerError("\(id): expected an element or attribute containing a value")

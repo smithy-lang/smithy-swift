@@ -110,6 +110,33 @@ final class XMLEventReader {
         return head < events.count ? events[head] : .endOfDocument
     }
 
+    /// Reads the next event that isn't text.
+    func nextSkippingText() throws -> Event {
+        var event = try next()
+        while case .text = event { event = try next() }
+        return event
+    }
+
+    /// Returns the next event that isn't text without reading it.  Text before it is read and discarded.
+    func peekSkippingText() throws -> Event {
+        var event = try peek()
+        while case .text = event {
+            _ = try next()
+            event = try peek()
+        }
+        return event
+    }
+
+    /// Reads the next event that isn't the start of an element.  Elements before it are skipped.
+    func nextSkippingElements() throws -> Event {
+        var event = try next()
+        while case .start = event {
+            try skipRemainderOfElement()
+            event = try next()
+        }
+        return event
+    }
+
     /// Returns events to the reader, to be read again before any others.
     func unread(_ unreadEvents: [Event]) {
         events.insert(contentsOf: unreadEvents, at: head)
