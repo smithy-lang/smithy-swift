@@ -9,28 +9,34 @@ public struct Headers: Sendable {
 
     /// The headers, in the order they were added.
     ///
-    /// Assigning to this property, or mutating it in place, rebuilds the name index in O(n) time.
-    /// Prefer the methods on `Headers`, which keep the index up to date incrementally.
+    /// Assigning to this property, or mutating it in place, discards the name index; the next
+    /// name-based mutation rebuilds it in O(n) time.  Prefer the methods on `Headers`.
     public var headers: [Header] {
         get { storage }
         set {
             storage = newValue
-            rebuildIndex()
+            discardIndex()
         }
     }
 
     /// The stored headers.  Names may repeat, since `addAll(headers:)` and `append(_:)` do not merge.
     private var storage: [Header] = []
 
-    /// Maps each case-insensitive header name to the index of the first header in `storage` with that name.
+    /// Maps each case-insensitive header name to the index of the first header in `storage` with that name,
+    /// for the headers in `storage[..<indexedCount]`.
     ///
-    /// `nil` while `storage` holds fewer than `indexThreshold` headers; a linear search of a short array
-    /// is faster than hashing, and skipping the index saves allocating a dictionary for every small set
-    /// of headers.
-    private var index: [HeaderName: Int]?
+    /// The index is built only once `storage` holds `indexThreshold` headers; a linear search of a short
+    /// array is faster than hashing, and an empty dictionary allocates nothing.  It is also brought up to
+    /// date by mutations that look headers up by name.  `append(_:)` and `addAll(headers:)` leave the
+    /// headers they add unindexed; the request serializer appends every header it writes, so serializing
+    /// a request never hashes a header name.
+    private var index: [HeaderName: Int] = [:]
 
-    /// Whether some name appears on more than one header in `storage`.  Only maintained while `index` is
-    /// non-nil.  When `false`, the header found through `index` is the only one with its name.
+    /// The number of leading headers in `storage` that `index` covers.  Zero when there is no index.
+    private var indexedCount = 0
+
+    /// Whether some name appears on more than one of the indexed headers.  When `false`, the header found
+    /// through `index` is the only indexed header with its name.
     private var hasRepeatedNames = false
 
     /// The header count at which the name index is built.
@@ -81,8 +87,10 @@ public struct Headers: Sendable {
     /// - Parameters:
     ///   - header:  The `Header` to be added or updated.
     public mutating func add(_ header: Header) {
+        updateIndex()
         guard let index = firstIndex(of: header.name) else {
-            append(header)
+            storage.append(header)
+            updateIndex()
             return
         }
         storage[index].value.append(contentsOf: header.value)
@@ -94,8 +102,10 @@ public struct Headers: Sendable {
     /// - Parameters:
     ///   - header:  The `Header` to be added or updated.
     public mutating func update(_ header: Header) {
+        updateIndex()
         guard let index = firstIndex(of: header.name) else {
-            append(header)
+            storage.append(header)
+            updateIndex()
             return
         }
         // The replacement's name matches the old one case-insensitively, so the index stays valid.
@@ -127,18 +137,25 @@ public struct Headers: Sendable {
     /// - Parameters:
     ///   - headers:  The `Headers` object.
     public mutating func addAll(headers otherHeaders: Headers) {
-        storage.reserveCapacity(storage.count + otherHeaders.storage.count)
-        otherHeaders.storage.forEach { append($0) }
+        guard !storage.isEmpty else {
+            // Nothing to append to, so take the other instance's headers and index as they are.
+            self = otherHeaders
+            return
+        }
+        // The appended headers are indexed by the next name-based mutation.
+        storage.append(contentsOf: otherHeaders.storage)
     }
 
     /// Case-insensitively removes a `Header`, if it exists, from the instance.
     ///
     /// - Parameter name: The name of the `HTTPHeader` to remove.
     public mutating func remove(name: String) {
+        updateIndex()
         guard let index = firstIndex(of: name) else { return }
         storage.remove(at: index)
         // Every header after the removed one has moved, so the index must be rebuilt.
-        rebuildIndex()
+        discardIndex()
+        updateIndex()
     }
 
     /// Case-insensitively find a header's values by name.
@@ -151,11 +168,11 @@ public struct Headers: Sendable {
         // A name almost always matches a single header, whose values are then returned
         // as-is rather than copied into a fresh array.
         var values = storage[first].value
-        // No header before the first match can match, so any search for more starts after it.
-        if index == nil || hasRepeatedNames {
-            for header in storage[(first + 1)...] where header.name.isCaseInsensitivelyEqual(to: name) {
-                values.append(contentsOf: header.value)
-            }
+        // No header before the first match can match.  When no indexed name repeats, no other
+        // indexed header can match either, so only the unindexed headers need searching.
+        let searchStart = indexedCount > 0 && !hasRepeatedNames ? max(first + 1, indexedCount) : first + 1
+        for header in storage[searchStart...] where header.name.isCaseInsensitivelyEqual(to: name) {
+            values.append(contentsOf: header.value)
         }
         return values
     }
@@ -194,14 +211,10 @@ public struct Headers: Sendable {
     var count: Int { storage.count }
 
     /// Appends `header` without merging it into an existing header of the same name.
+    ///
+    /// The header is not indexed until a name-based mutation brings the index up to date.
     mutating func append(_ header: Header) {
-        let position = storage.count
         storage.append(header)
-        if index != nil {
-            indexHeader(at: position)
-        } else if storage.count >= Self.indexThreshold {
-            rebuildIndex()
-        }
     }
 
     /// Appends `value` to the values of the header at `position`.
@@ -212,33 +225,38 @@ public struct Headers: Sendable {
     // MARK: - Index maintenance
 
     /// The index of the first header named `name`, case-insensitively.
+    ///
+    /// Uses the index for the indexed headers, then searches the rest linearly.
     private func firstIndex(of name: String) -> Int? {
-        if let index {
-            return index[HeaderName(name)]
+        var searchStart = 0
+        if indexedCount > 0 {
+            if let position = index[HeaderName(name)] { return position }
+            searchStart = indexedCount
         }
-        return storage.firstIndex { $0.name.isCaseInsensitivelyEqual(to: name) }
+        return storage[searchStart...].firstIndex { $0.name.isCaseInsensitivelyEqual(to: name) }
     }
 
-    /// Adds the header at `position` to `index`, which must be non-nil, unless an earlier header has its name.
-    private mutating func indexHeader(at position: Int) {
-        let key = HeaderName(storage[position].name)
-        if index?[key] == nil {
-            index?[key] = position
-        } else {
-            hasRepeatedNames = true
+    /// Indexes any headers not yet indexed, if there are enough headers to index.
+    private mutating func updateIndex() {
+        guard indexedCount < storage.count, storage.count >= Self.indexThreshold else { return }
+        if indexedCount == 0 {
+            index.reserveCapacity(storage.count * 2)
         }
+        for position in indexedCount..<storage.count {
+            let key = HeaderName(storage[position].name)
+            if index[key] == nil {
+                index[key] = position
+            } else {
+                hasRepeatedNames = true
+            }
+        }
+        indexedCount = storage.count
     }
 
-    private mutating func rebuildIndex() {
+    private mutating func discardIndex() {
+        index = [:]
+        indexedCount = 0
         hasRepeatedNames = false
-        guard storage.count >= Self.indexThreshold else {
-            index = nil
-            return
-        }
-        index = Dictionary(minimumCapacity: storage.count)
-        for position in storage.indices {
-            indexHeader(at: position)
-        }
     }
 }
 

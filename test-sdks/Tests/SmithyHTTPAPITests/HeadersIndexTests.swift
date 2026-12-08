@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 
-import SmithyHTTPAPI
+@testable import SmithyHTTPAPI
 import XCTest
 
 /// `Headers` searches linearly while it is small and builds a name index once it grows.
@@ -131,6 +131,40 @@ class HeadersIndexTests: XCTestCase {
             for i in (0..<size).reversed() { backward.add(name: "h\(i)", value: "v\(i)") }
             XCTAssertEqual(forward, backward, "size \(size)")
             XCTAssertEqual(forward.hashValue, backward.hashValue, "size \(size)")
+        }
+    }
+}
+
+/// `append(_:)` adds headers without indexing them; lookups must still find them, and the next
+/// name-based mutation must index them.
+class HeadersUnindexedAppendTests: XCTestCase {
+
+    func test_append_headersAreFoundBeforeAndAfterTheyAreIndexed() {
+        for size in [0, 1, 15, 16, 40] {
+            var headers = Headers()
+            for i in 0..<size { headers.add(name: "X-Header-\(i)", value: "value-\(i)") }
+            for i in 0..<30 { headers.append(Header(name: "X-Appended-\(i)", value: "a\(i)")) }
+            if size > 0 { headers.append(Header(name: "x-header-0", value: "repeat")) }
+
+            func check(_ context: String) {
+                for i in 0..<30 {
+                    XCTAssertEqual(headers.values(for: "x-appended-\(i)"), ["a\(i)"], "size \(size) \(context)")
+                }
+                if size > 0 {
+                    XCTAssertEqual(headers.values(for: "X-HEADER-0"), ["value-0", "repeat"], "size \(size) \(context)")
+                }
+                for i in 1..<max(size, 1) {
+                    XCTAssertEqual(headers.values(for: "x-header-\(i)"), ["value-\(i)"], "size \(size) \(context)")
+                }
+                XCTAssertFalse(headers.exists(name: "x-missing"), "size \(size) \(context)")
+            }
+            check("before indexing")
+
+            // A name-based mutation indexes the appended headers.
+            headers.add(name: "x-appended-5", value: "more")
+            XCTAssertEqual(headers.values(for: "X-Appended-5"), ["a5", "more"], "size \(size)")
+            headers.update(name: "x-appended-5", value: "a5")
+            check("after indexing")
         }
     }
 }
