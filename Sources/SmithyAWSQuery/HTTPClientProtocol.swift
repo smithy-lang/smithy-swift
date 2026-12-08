@@ -47,10 +47,10 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
 
     public var id: ShapeID { .init("aws.protocols", "awsQuery") }
 
-    /// The codec for awsQuery responses, which are XML.
+    /// `nil`, since awsQuery requests are form URL-encoded but responses are XML.
     ///
-    /// awsQuery requests are form URL-encoded, which has no codec, so the request serializer is created directly.
-    public var codec: any SmithySerialization.Codec { XMLCodec() }
+    /// The form URL-encoded request serializer is created directly, and responses are read with `XMLCodec`.
+    public var codec: (any SmithySerialization.Codec)? { nil }
 
     /// Creates the awsQuery client protocol for a service.
     /// - Parameter version: The `version` of the service shape, i.e. `2010-05-08`.

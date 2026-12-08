@@ -15,7 +15,7 @@ import enum SmithyEventStreamsAPI.HeaderValue
 import struct SmithyEventStreamsAPI.Message
 import protocol SmithyEventStreamsAuthAPI.MessageSigner
 @_spi(SchemaBasedSerde)
-import SmithyAWSJSON
+@testable import SmithyAWSJSON
 @_spi(SchemaBasedSerde)
 import SmithySerialization
 @_spi(SchemaBasedSerde)
@@ -239,7 +239,7 @@ final class EventStreamSerializerTests: XCTestCase {
     func test_body_throwsInsteadOfCrashingOnASynchronousRead() async throws {
         let input = EventStreamOperationInput(eventStream: stream(of: .messagewithstring(.init(data: "abc"))))
         let subject = EventStreamSerializer(
-            codec: SmithyAWSJSON.HTTPClientProtocol(version: .v1_0).codec,
+            codec: SmithyAWSJSON.HTTPClientProtocol(version: .v1_0).jsonCodec,
             contentType: "application/json",
             messageEncoder: DefaultMessageEncoder(),
             messageSigner: NoOpMessageSigner()
@@ -265,7 +265,7 @@ final class EventStreamSerializerTests: XCTestCase {
         }
         let input = EventStreamOperationInput(eventStream: stream)
         let subject = EventStreamSerializer(
-            codec: SmithyAWSJSON.HTTPClientProtocol(version: .v1_0).codec,
+            codec: SmithyAWSJSON.HTTPClientProtocol(version: .v1_0).jsonCodec,
             contentType: "application/json",
             messageEncoder: DefaultMessageEncoder(),
             messageSigner: NoOpMessageSigner()
@@ -292,7 +292,7 @@ final class EventStreamSerializerTests: XCTestCase {
     private func marshal(_ event: TestStream) async throws -> Message {
         let input = EventStreamOperationInput(eventStream: stream(of: event))
         let subject = EventStreamSerializer(
-            codec: SmithyAWSJSON.HTTPClientProtocol(version: .v1_0).codec,
+            codec: SmithyAWSJSON.HTTPClientProtocol(version: .v1_0).jsonCodec,
             contentType: "application/json",
             messageEncoder: DefaultMessageEncoder(),
             messageSigner: NoOpMessageSigner()

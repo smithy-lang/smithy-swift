@@ -60,7 +60,9 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol, Sendable {
 
     public let id = ShapeID("smithy.protocols", "rpcv2Cbor")
 
-    public let codec: SmithySerialization.Codec = CBORCodec()
+    public var codec: (any SmithySerialization.Codec)? { cborCodec }
+
+    let cborCodec = CBORCodec()
 
     public init() {}
 
@@ -80,7 +82,7 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol, Sendable {
         // Serialize the input to data.
         // The CBOR serializer skips an event stream member, so for an event streaming input this
         // serializes only the non-stream members.
-        let serializer = try codec.makeSerializer()
+        let serializer = try cborCodec.makeSerializer()
         try input.serialize(serializer)
         let data = try serializer.data
 
@@ -101,7 +103,7 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol, Sendable {
                 payload: data ?? Data()
             )
             let eventStreamSerializer = EventStreamSerializer(
-                codec: codec,
+                codec: cborCodec,
                 contentType: "application/cbor",
                 messageEncoder: messageEncoder,
                 messageSigner: messageSigner,
@@ -135,7 +137,7 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol, Sendable {
         let bodyData = try await response.body.readData() ?? Data()
         if (200..<300).contains(response.statusCode.rawValue) {
             // HTTP code indicates success.  Attempt to parse the output type & return it.
-            let deserializer = try codec.makeDeserializer(data: bodyData)
+            let deserializer = try cborCodec.makeDeserializer(data: bodyData)
             return try Output.deserialize(deserializer)
         } else {
             // Since HTTP code was not 2xx or 3xx, treat response as an error.
@@ -144,7 +146,7 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol, Sendable {
             let errorTypeRegistry = operation.errorTypeRegistry
 
             // Attempt to parse basic error fields (__type, message) from error response body.
-            let typeDeserializer = try codec.makeDeserializer(data: bodyData)
+            let typeDeserializer = try cborCodec.makeDeserializer(data: bodyData)
             let baseError = try BaseError.deserialize(typeDeserializer)
 
             // Try to find an error code, and a matching registry entry for the code.
@@ -176,7 +178,7 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol, Sendable {
             if let registryEntry {
 
                 // Code matched a modeled error.  Deserialize the error to the specific type specified in the code
-                let errorDeserializer = try codec.makeDeserializer(data: bodyData)
+                let errorDeserializer = try cborCodec.makeDeserializer(data: bodyData)
                 let error = try registryEntry.swiftType.deserialize(errorDeserializer)
 
                 // Cast the error so that we can fill its fields
@@ -239,11 +241,11 @@ extension HTTPClientProtocol {
         // or it has an empty payload, deserialize from an empty CBOR map so the output is still created.
         let emptyCBORMap = Data([0xa0])
         let initialData = messageDecoder.initialResponsePayload.flatMap { $0.isEmpty ? nil : $0 } ?? emptyCBORMap
-        var output = try Output.deserialize(codec.makeDeserializer(data: initialData))
+        var output = try Output.deserialize(cborCodec.makeDeserializer(data: initialData))
 
         // Deserialize the event stream using the same message decoder, so buffered messages are delivered.
         let eventStreamDeserializer = EventStreamDeserializer(
-            codec: codec,
+            codec: cborCodec,
             response: response,
             messageDecoder: messageDecoder
         )
