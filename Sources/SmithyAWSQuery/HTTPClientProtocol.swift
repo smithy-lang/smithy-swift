@@ -31,7 +31,7 @@ import struct SmithySerialization.Operation
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.SerializableStruct
 @_spi(SchemaBasedSerde)
-import class SmithyXML.Deserializer
+import struct SmithyXML.XMLCodec
 
 /// The client side of the `awsQuery` protocol.
 ///
@@ -47,7 +47,10 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
 
     public var id: ShapeID { .init("aws.protocols", "awsQuery") }
 
-    public var codec: any SmithySerialization.Codec { Codec() }
+    /// The codec for awsQuery responses, which are XML.
+    ///
+    /// awsQuery requests are form URL-encoded, which has no codec, so the request serializer is created directly.
+    public var codec: any SmithySerialization.Codec { XMLCodec() }
 
     /// Creates the awsQuery client protocol for a service.
     /// - Parameter version: The `version` of the service shape, i.e. `2010-05-08`.
@@ -85,14 +88,14 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
         if response.statusCode.isSuccess {
             // The output is wrapped in <OperationNameResponse><OperationNameResult>.  An output with no members
             // may have no result element at all, which deserializes as an empty output.
-            let deserializer = try SmithyXML.Deserializer(data: data)
-            return try Output.deserialize(deserializer.child(named: "\(operation.schema.id.name)Result"))
+            let codec = XMLCodec(wrapperElementName: "\(operation.schema.id.name)Result")
+            return try Output.deserialize(codec.makeDeserializer(data: data))
         }
 
         // The error is wrapped in <ErrorResponse><Error>.  Read its code & message first.
         // A body that is not valid XML, i.e. one produced by an intermediary, yields no fields
         // instead of an error, so that the HTTP response is still surfaced to the caller.
-        let baseError = try? BaseError.deserialize(Self.errorDeserializer(data: data))
+        let baseError = try? BaseError.deserialize(Self.errorCodec.makeDeserializer(data: data))
 
         // If the error has no code, it can't be matched to a modeled error.
         guard let code = baseError?.code else {
@@ -110,7 +113,7 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
 
         // Deserialize the modeled error from the Error element.  The XML is read again, since the
         // deserializer reads the XML as it is parsed, and the base error fields above were read already.
-        let error = try registryEntry.swiftType.deserialize(Self.errorDeserializer(data: data))
+        let error = try registryEntry.swiftType.deserialize(Self.errorCodec.makeDeserializer(data: data))
 
         // Cast the error so that we can fill its fields
         guard var modeledError = error as? ServiceError & HTTPError & Error else {
@@ -131,8 +134,6 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
         throw modeledError
     }
 
-    /// Returns a deserializer for the `Error` element of an awsQuery error response.
-    private static func errorDeserializer(data: Data) throws -> SmithyXML.Deserializer {
-        try SmithyXML.Deserializer(data: data).child(named: "Error")
-    }
+    /// The codec for an awsQuery error response, which reads the `Error` element.
+    private static let errorCodec = XMLCodec(wrapperElementName: "Error")
 }

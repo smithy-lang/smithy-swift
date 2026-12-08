@@ -31,6 +31,8 @@ import class SmithyHTTPAPI.HTTPRequest
 import class SmithyHTTPAPI.HTTPRequestBuilder
 import class SmithyHTTPAPI.HTTPResponse
 @_spi(SchemaBasedSerde)
+import struct SmithyJSON.JSONCodec
+@_spi(SchemaBasedSerde)
 import protocol SmithySerialization.ClientProtocol
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.Codec
@@ -52,9 +54,10 @@ public struct HTTPClientProtocol: ClientProtocol {
     public typealias RequestType = HTTPRequest
     public typealias ResponseType = HTTPResponse
 
-    public var id = ShapeID("aws.protocols", "restJson1")
+    public var id: ShapeID { .init("aws.protocols", "restJson1") }
 
-    public var codec: any SmithySerialization.Codec { Codec() }
+    // restJson1 uses the jsonName trait.
+    public var codec: any SmithySerialization.Codec { JSONCodec(usesJSONNameTrait: true) }
 
     public init() {}
 

@@ -22,6 +22,8 @@ import struct Smithy.ShapeID
 @_spi(SchemaBasedSerde)
 import class Smithy.StreamingTrait
 import class Smithy.TargetsUnitTrait
+@_spi(SchemaBasedSerde)
+import struct SmithyCBOR.CBORCodec
 @_spi(SmithyEventStreams)
 import class SmithyEventStreams.DefaultMessageDecoder
 @_spi(SchemaBasedSerde)
@@ -58,7 +60,7 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol, Sendable {
 
     public let id = ShapeID("smithy.protocols", "rpcv2Cbor")
 
-    public let codec: SmithySerialization.Codec = Codec()
+    public let codec: SmithySerialization.Codec = CBORCodec()
 
     public init() {}
 
