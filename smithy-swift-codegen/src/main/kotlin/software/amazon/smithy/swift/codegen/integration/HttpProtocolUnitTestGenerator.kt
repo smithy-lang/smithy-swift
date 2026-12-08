@@ -47,7 +47,7 @@ abstract class HttpProtocolUnitTestGenerator<T : HttpMessageTestCase>
         /**
          * Render a Swift Testing suite and unit tests for the specified [testCases]
          */
-        fun renderTestClass(testClassName: String) {
+        fun renderTestSuite(suiteName: String) {
             writer.write("")
             // Serde benchmarks measure performance, so the other tests in the suite should not run alongside them.
             // `.serialized` only applies within this suite; `SerdeBenchmarker` keeps benchmarks in different
@@ -57,7 +57,7 @@ abstract class HttpProtocolUnitTestGenerator<T : HttpMessageTestCase>
             writer.openBlock(
                 "struct \$L: \$N {",
                 "}",
-                testClassName,
+                suiteName,
                 testSuiteProtocolSymbol,
             ) {
                 testCases.forEach { renderTestFunction(it) }
@@ -79,7 +79,7 @@ abstract class HttpProtocolUnitTestGenerator<T : HttpMessageTestCase>
                 writer.writeDocs(it)
             }
             writer.write("@Test")
-            writer.openBlock("func test_${test.id}() async throws {", "}") {
+            writer.openBlock("func \$L() async throws {", "}", testFunctionName(test.id)) {
                 renderTestBody(test)
             }
         }

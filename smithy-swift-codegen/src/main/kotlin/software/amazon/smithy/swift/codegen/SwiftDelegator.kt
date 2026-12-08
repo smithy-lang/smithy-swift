@@ -98,8 +98,7 @@ class SwiftDelegator(
     }
 
     /**
-     * Gets a previously created test file writer or creates a new one if needed
-     * and adds a new line if the writer already exists.
+     * Gets a previously created test file writer or creates a new one if needed.
      *
      * @param filename Name of the file to create.
      * @param block Lambda that accepts and works with the file.

@@ -18,7 +18,6 @@ import software.amazon.smithy.swift.codegen.swiftmodules.FoundationTypes
 import software.amazon.smithy.swift.codegen.swiftmodules.SmithyStreamsTypes
 import software.amazon.smithy.swift.codegen.swiftmodules.SmithyTestUtilTypes
 import software.amazon.smithy.swift.codegen.utils.isSerdeBenchmarkTest
-import java.util.Base64
 
 open class HttpProtocolUnitTestRequestGenerator protected constructor(
     builder: Builder,
@@ -64,27 +63,7 @@ open class HttpProtocolUnitTestRequestGenerator protected constructor(
         if (test.body.isPresent && test.body.get().isNotBlank()) {
             operation.input.ifPresent {
                 val inputShape = model.expectShape(it) as StructureShape
-                val data =
-                    if (ctx.service.requestWireProtocol == WireProtocol.CBOR) {
-                        // Attempt to decode the Base64 data
-                        try {
-                            val decodedBytes = Base64.getDecoder().decode(test.body.get())
-                            // Format decoded bytes into a Swift Data array representation
-                            "Data([${decodedBytes.joinToString(", ") { byte -> "0x%02X".format(byte) }}])"
-                        } catch (e: IllegalArgumentException) {
-                            // Fallback to original string if decoding fails
-                            writer.format(
-                                "Data(#\"\"\"\n\$L\n\"\"\"#.utf8)",
-                                test.body.get(),
-                            )
-                        }
-                    } else {
-                        // Default case for non-CBOR protocols
-                        writer.format(
-                            "Data(#\"\"\"\n\$L\n\"\"\"#.utf8)",
-                            test.body.get(),
-                        )
-                    }
+                val data = bodyDataLiteral(test.body.get(), ctx.service.requestWireProtocol == WireProtocol.CBOR)
 
                 // Depending on the shape of the input, wrap the expected body in a stream or not
                 if (inputShape.hasStreamingMember(model)) {
