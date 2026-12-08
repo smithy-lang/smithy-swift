@@ -64,7 +64,7 @@ public final class HTTPHeaderSerializer: ShapeSerializer {
         guard let name = schema.getTrait(HTTPHeaderTrait.self)?.name else { return }
         // An empty list still serializes to a header, present with an empty value.
         guard !value.isEmpty else {
-            headers.headers.append(Header(name: name, value: ""))
+            headers.append(Header(name: name, value: ""))
             return
         }
         // Each list element is appended to the header that shares the list's header name.
@@ -183,13 +183,13 @@ public final class HTTPHeaderSerializer: ShapeSerializer {
     /// of a list the name belongs to a single member, so its header is appended directly.
     private func append(name: String, value: String) {
         if let listHeaderIndex {
-            headers.headers[listHeaderIndex].value.append(value)
+            headers.appendValue(value, toHeaderAt: listHeaderIndex)
             return
         }
         if listName != nil {
-            listHeaderIndex = headers.headers.count
+            listHeaderIndex = headers.count
         }
-        headers.headers.append(Header(name: name, value: value))
+        headers.append(Header(name: name, value: value))
     }
 
     private static let quotableHeaderValueChars = "\",()"
