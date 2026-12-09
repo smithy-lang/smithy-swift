@@ -35,6 +35,8 @@ import class SmithyHTTPAPI.HTTPRequest
 import class SmithyHTTPAPI.HTTPRequestBuilder
 import class SmithyHTTPAPI.HTTPResponse
 @_spi(SchemaBasedSerde)
+import struct SmithyJSON.JSONCodec
+@_spi(SchemaBasedSerde)
 import protocol SmithySerialization.ClientProtocol
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.Codec
@@ -63,7 +65,10 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
 
     public var id: ShapeID { .init("aws.protocols", "awsJson\(version.rawValue)") }
 
-    public var codec: any SmithySerialization.Codec { Codec() }
+    public var codec: (any SmithySerialization.Codec)? { jsonCodec }
+
+    // awsJson does not use the jsonName trait.
+    var jsonCodec: JSONCodec { JSONCodec(usesJSONNameTrait: false) }
 
     public init(version: Version) {
         self.version = version
@@ -77,7 +82,7 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
     ) throws where Input: SerializableStruct, Output: DeserializableStruct {
         // The JSON serializer skips an event stream member, so for an event streaming input this
         // serializes only the non-stream members.
-        let serializer = try codec.makeSerializer()
+        let serializer = try jsonCodec.makeSerializer()
         try input.serialize(serializer)
         let data = try serializer.data
 
@@ -103,7 +108,7 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
                 payload: data ?? Data()
             ) : nil
             let eventStreamSerializer = EventStreamSerializer(
-                codec: codec,
+                codec: jsonCodec,
                 contentType: eventContentType,
                 messageEncoder: messageEncoder,
                 messageSigner: messageSigner,
@@ -136,7 +141,7 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
                 )
             } else {
                 let data = try await response.body.readData() ?? Data()
-                let deserializer = try codec.makeDeserializer(data: data)
+                let deserializer = try jsonCodec.makeDeserializer(data: data)
                 return try Output.deserialize(deserializer)
             }
         } else {
@@ -147,7 +152,7 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
             let errorTypeRegistry = operation.errorTypeRegistry
 
             // Attempt to parse basic error fields (__type, message) from error response body.
-            let typeDeserializer = try codec.makeDeserializer(data: responseBodyData)
+            let typeDeserializer = try jsonCodec.makeDeserializer(data: responseBodyData)
             let baseError = try BaseError.deserialize(typeDeserializer)
 
             // Try to find an error code, and a matching registry entry for the code.
@@ -179,7 +184,7 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
             if let registryEntry {
 
                 // Code matched a modeled error.  Deserialize the error to the specific type specified in the code
-                let errorDeserializer = try codec.makeDeserializer(data: responseBodyData)
+                let errorDeserializer = try jsonCodec.makeDeserializer(data: responseBodyData)
                 let error = try registryEntry.swiftType.deserialize(errorDeserializer)
 
                 // Cast the error so that we can fill its fields
@@ -253,11 +258,11 @@ extension HTTPClientProtocol {
         // or it has an empty payload, deserialize from an empty JSON object so the output is still created.
         let emptyJSONObject = Data("{}".utf8)
         let initialData = messageDecoder.initialResponsePayload.flatMap { $0.isEmpty ? nil : $0 } ?? emptyJSONObject
-        var output = try Output.deserialize(codec.makeDeserializer(data: initialData))
+        var output = try Output.deserialize(jsonCodec.makeDeserializer(data: initialData))
 
         // Deserialize the event stream using the same message decoder, so buffered messages are delivered.
         let eventStreamDeserializer = EventStreamDeserializer(
-            codec: codec,
+            codec: jsonCodec,
             response: response,
             messageDecoder: messageDecoder
         )

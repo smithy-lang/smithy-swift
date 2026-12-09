@@ -22,7 +22,10 @@ public protocol ClientProtocol<RequestType, ResponseType>: Sendable {
     var id: ShapeID { get }
 
     /// The codec for this protocol.
-    var codec: Codec { get }
+    ///
+    /// When the format of request & response are different (e.g. the `awsQuery` and `ec2query` protocols)
+    /// the `codec` returns nil.
+    var codec: Codec? { get }
 
     func serializeRequest<Input: SerializableStruct, Output: DeserializableStruct>(
         operation: Operation<Input, Output>,

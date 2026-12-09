@@ -31,6 +31,8 @@ import class SmithyHTTPAPI.HTTPRequest
 import class SmithyHTTPAPI.HTTPRequestBuilder
 import class SmithyHTTPAPI.HTTPResponse
 @_spi(SchemaBasedSerde)
+import struct SmithyJSON.JSONCodec
+@_spi(SchemaBasedSerde)
 import protocol SmithySerialization.ClientProtocol
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.Codec
@@ -52,9 +54,12 @@ public struct HTTPClientProtocol: ClientProtocol {
     public typealias RequestType = HTTPRequest
     public typealias ResponseType = HTTPResponse
 
-    public var id = ShapeID("aws.protocols", "restJson1")
+    public var id: ShapeID { .init("aws.protocols", "restJson1") }
 
-    public var codec: any SmithySerialization.Codec { Codec() }
+    public var codec: (any SmithySerialization.Codec)? { jsonCodec }
+
+    // restJson1 uses the jsonName trait.
+    var jsonCodec: JSONCodec { JSONCodec(usesJSONNameTrait: true) }
 
     public init() {}
 
@@ -70,7 +75,7 @@ public struct HTTPClientProtocol: ClientProtocol {
 
         // Create a HTTP binding serializer & serialize the input to it
         let serializer = try HTTPBindingsSerializer(
-            codec: self.codec,
+            codec: jsonCodec,
             operation: operation
         )
         try input.serialize(serializer)
@@ -90,7 +95,7 @@ public struct HTTPClientProtocol: ClientProtocol {
                 throw SerializerError("Message signer was not configured")
             }
             let eventStreamSerializer = EventStreamSerializer(
-                codec: codec,
+                codec: jsonCodec,
                 contentType: "application/json",
                 messageEncoder: messageEncoder,
                 messageSigner: messageSigner
@@ -133,12 +138,12 @@ public struct HTTPClientProtocol: ClientProtocol {
             let operationExtension = try operation.schema.getOrCreateExtension(HTTPOperationExtension.self)
             if let streamingMember = operationExtension.responseStreamingMember {
                 // Fill all output members other than the streaming members.
-                let deserializer = HTTPBindingsDeserializer(codec: codec, response: response, data: nil)
+                let deserializer = HTTPBindingsDeserializer(codec: jsonCodec, response: response, data: nil)
                 var output = try Output.deserialize(deserializer)
 
                 switch streamingMember.type {
                 case .union:
-                    let eventStreamDeserializer = EventStreamDeserializer(codec: codec, response: response)
+                    let eventStreamDeserializer = EventStreamDeserializer(codec: jsonCodec, response: response)
                     try output.deserializeMember(streamingMember, eventStreamDeserializer)
                 case .blob:
                     let dataStreamDeserializer = DataStreamDeserializer(response: response)
@@ -150,7 +155,7 @@ public struct HTTPClientProtocol: ClientProtocol {
             } else {
                 // If not a streaming response, read all the data into memory then deserialize
                 let data = try await response.body.readData()
-                let deserializer = HTTPBindingsDeserializer(codec: codec, response: response, data: data)
+                let deserializer = HTTPBindingsDeserializer(codec: jsonCodec, response: response, data: data)
                 return try Output.deserialize(deserializer)
             }
         } else {
@@ -162,7 +167,7 @@ public struct HTTPClientProtocol: ClientProtocol {
             // Attempt to parse the basic error fields (`__type`, `code`, and the message) from the body.
             // A body that is not valid JSON, i.e. one produced by an intermediary, yields no fields
             // instead of an error, so that the HTTP response is still surfaced to the caller.
-            let baseError = try? BaseError.deserialize(codec.makeDeserializer(data: responseBodyData))
+            let baseError = try? BaseError.deserialize(jsonCodec.makeDeserializer(data: responseBodyData))
 
             // The message may be in a header, i.e. when the response has no body, else it is in the body.
             let message = response.errorMessageHeader ?? baseError?.resolvedMessage
@@ -189,7 +194,11 @@ public struct HTTPClientProtocol: ClientProtocol {
             }
 
             // Error type was resolved.  Deserialize the modeled error from the response body
-            let errorDeserializer = HTTPBindingsDeserializer(codec: codec, response: response, data: responseBodyData)
+            let errorDeserializer = HTTPBindingsDeserializer(
+                codec: jsonCodec,
+                response: response,
+                data: responseBodyData
+            )
             let error = try registryEntry.swiftType.deserialize(errorDeserializer)
 
             // Cast the error so that we can fill its fields

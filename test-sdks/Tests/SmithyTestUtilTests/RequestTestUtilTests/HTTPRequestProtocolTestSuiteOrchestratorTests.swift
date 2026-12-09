@@ -9,9 +9,12 @@ import SmithyHTTPAPI
 @_spi(SmithyReadWrite) import SmithyJSON
 @_spi(SmithyReadWrite) import SmithyTestUtil
 import ClientRuntime
-import XCTest
+import Testing
 
-class HttpRequestTestBaseTests: HttpRequestTestBase {
+/// Serializes a request through an orchestrator & checks it with `HTTPRequestProtocolTestSuite`,
+/// the way a generated request protocol test does.
+@Suite
+struct HTTPRequestProtocolTestSuiteOrchestratorTests: HTTPRequestProtocolTestSuite {
     static let host = "myapi.host.com"
 
     public struct SayHelloInputURLHostMiddleware: RequestMessageSerializer {
@@ -35,7 +38,7 @@ class HttpRequestTestBaseTests: HttpRequestTestBase {
         public typealias InputType = SayHelloInput
         public typealias RequestType = HTTPRequest
 
-        public func apply(input: HttpRequestTestBaseTests.SayHelloInput, builder: HTTPRequestBuilder, attributes: Context) throws {
+        public func apply(input: HTTPRequestProtocolTestSuiteOrchestratorTests.SayHelloInput, builder: HTTPRequestBuilder, attributes: Context) throws {
             if let requiredQuery = input.requiredQuery {
                 builder.withQueryItem(URIQueryItem(name: "RequiredQuery".urlPercentEncoding(), value: String(requiredQuery).urlPercentEncoding()))
             }
@@ -107,14 +110,15 @@ class HttpRequestTestBaseTests: HttpRequestTestBase {
     }
 
     // Mocks the code-generated unit test which includes testing for forbidden/required headers/queries
-    func testSayHello() async throws {
+    @Test
+    func sayHello() async throws {
         let expected = buildExpectedHttpRequest(method: .post,
                                                 path: "/",
                                                 headers: ["Content-Type": "application/json",
                                                           "RequiredHeader": "required header"],
                                                 requiredQueryParams: ["RequiredQuery=required%20query"],
                                                 body: .data("{\"greeting\": \"Hello There\"}".data(using: .utf8)!),
-                                                host: HttpRequestTestBaseTests.host,
+                                                host: HTTPRequestProtocolTestSuiteOrchestratorTests.host,
                                                 resolvedHost: nil)
 
         let input = SayHelloInput(greeting: "Hello There",
@@ -125,7 +129,7 @@ class HttpRequestTestBaseTests: HttpRequestTestBase {
 
         let builder = TestOrchestrator.httpBuilder()
             .attributes(ContextBuilder().withMethod(value: .post).build())
-            .serialize(SayHelloInputURLHostMiddleware(host: HttpRequestTestBaseTests.host))
+            .serialize(SayHelloInputURLHostMiddleware(host: HTTPRequestProtocolTestSuiteOrchestratorTests.host))
             .serialize(SayHelloInputQueryItemMiddleware())
             .serialize(SayHelloInputHeaderMiddleware())
             .serialize(SayHelloInputBodyMiddleware(rootNodeInfo: "", inputWritingClosure: SayHelloInput.write(value:to:)))
@@ -137,50 +141,18 @@ class HttpRequestTestBaseTests: HttpRequestTestBase {
             })
             .deserialize(MockDeserializeMiddleware<MockOutput>(responseClosure: { _ in MockOutput() }))
             .executeRequest({ actual, attributes in
-                let forbiddenQueryParams = ["ForbiddenQuery"]
-                for forbiddenQueryParam in forbiddenQueryParams {
-                    XCTAssertFalse(
-                        self.queryItemExists(forbiddenQueryParam, in: actual.destination.queryItems),
-                        "Forbidden Query:\(forbiddenQueryParam) exists in query items"
-                    )
-                }
-                let forbiddenHeaders = ["ForbiddenHeader"]
-                for forbiddenHeader in forbiddenHeaders {
-                    XCTAssertFalse(self.headerExists(forbiddenHeader, in: actual.headers.headers),
-                                   "Forbidden Header:\(forbiddenHeader) exists in headers")
-                }
+                let queryItems = actual.destination.queryItems ?? []
+                let headers = actual.headers.headers
+                #expect(!queryItems.contains { $0.name == "ForbiddenQuery" }, "Forbidden query param exists")
+                #expect(!headers.contains { $0.name == "ForbiddenHeader" }, "Forbidden header exists")
+                #expect(queryItems.contains { $0.name == "RequiredQuery" }, "Required query param does not exist")
+                #expect(headers.contains { $0.name == "RequiredHeader" }, "Required header does not exist")
 
-                let requiredQueryParams = ["RequiredQuery"]
-                for requiredQueryParam in requiredQueryParams {
-                    XCTAssertTrue(self.queryItemExists(requiredQueryParam, in: actual.destination.queryItems),
-                                  "Required Query:\(requiredQueryParam) does not exist in query items")
-                }
-
-                let requiredHeaders = ["RequiredHeader"]
-                for requiredHeader in requiredHeaders {
-                    XCTAssertTrue(self.headerExists(requiredHeader, in: actual.headers.headers),
-                                  "Required Header:\(requiredHeader) does not exist in headers")
-                }
-
-                try await self.assertEqual(expected, actual, { (expectedHttpBody, actualHttpBody) throws -> Void in
-                    XCTAssertNotNil(actualHttpBody, "The actual ByteStream is nil")
-                    XCTAssertNotNil(expectedHttpBody, "The expected ByteStream is nil")
-                    try await self.genericAssertEqualHttpBodyData(expected: expectedHttpBody!, actual: actualHttpBody!, contentType: .json)
-                })
+                try await self.assertEqual(expected, actual, bodyContentType: .json)
 
                 return HTTPResponse(body: ByteStream.noStream, statusCode: .ok)
             })
 
         _ = try await builder.build().execute(input: input)
-    }
-
-    func testRequiredQueryItemGivenByNameMatchesItemWithAValue() {
-        let actual = [URIQueryItem(name: "foo", value: "bar")]
-        assertRequiredQueryItems([URIQueryItem(name: "foo", value: nil)], actual)
-    }
-
-    func testForbiddenQueryItemGivenByNamePassesWhenNameIsAbsent() {
-        let actual = [URIQueryItem(name: "other", value: "bar")]
-        assertForbiddenQueryItems([URIQueryItem(name: "foo", value: nil)], actual)
     }
 }

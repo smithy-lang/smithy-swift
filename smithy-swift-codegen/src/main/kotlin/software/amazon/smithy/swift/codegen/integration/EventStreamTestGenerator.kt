@@ -154,7 +154,7 @@ class EventStreamTestGenerator(
                     "@Test(.disabled(\$L))",
                     swiftString("A value in this test is out of range for the Swift type that the SDK uses for it"),
                 )
-                writer.write("func test_\$L() async throws {}", test.id)
+                writer.write("func \$L() async throws {}", testFunctionName(test.id))
                 return setOf()
             }
             val requestErrorEvents = requestEvents.filter { errorShape(inputShape, it) != null }
@@ -165,11 +165,11 @@ class EventStreamTestGenerator(
                     "@Test(.disabled(\$L))",
                     swiftString("A client can only send an error event as the last event on its event stream"),
                 )
-                writer.write("func test_\$L() async throws {}", test.id)
+                writer.write("func \$L() async throws {}", testFunctionName(test.id))
                 return setOf()
             }
             writer.write("@Test")
-            writer.openBlock("func test_\$L() async throws {", "}", test.id) {
+            writer.openBlock("func \$L() async throws {", "}", testFunctionName(test.id)) {
                 if (hasRequestPhase && hasResponsePhase) {
                     // Each phase is rendered in its own scope, so that each may declare its own client & input.
                     // The expectation of failure is applied to the response, since the response is where a
