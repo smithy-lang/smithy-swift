@@ -746,9 +746,9 @@ MyStruct(
 
         val expected = """
 MyStruct(
-    bigDecimalMember: try! SmithySerialization.BigDecimal("25613525352378.523"),
-    bigIntMember: try! SmithySerialization.BigInteger("31825352653626"),
-    bigIntMemberNegative: try! SmithySerialization.BigInteger("-31825352653626")
+    bigDecimalMember: try! Smithy.BigDecimal("25613525352378.523"),
+    bigIntMember: try! Smithy.BigInteger("31825352653626"),
+    bigIntMemberNegative: try! Smithy.BigInteger("-31825352653626")
 )
 """
         contents.shouldContainOnlyOnce(expected)
@@ -781,6 +781,6 @@ MyStruct(
 
         ShapeValueGenerator(model, provider).writeShapeValueInline(writer, model.expectShape(ShapeId.from("foo.bar#MyStruct")), params)
 
-        writer.toString().shouldContainOnlyOnce("bigIntMember: try! SmithySerialization.BigInteger(\"3\")")
+        writer.toString().shouldContainOnlyOnce("bigIntMember: try! Smithy.BigInteger(\"3\")")
     }
 }

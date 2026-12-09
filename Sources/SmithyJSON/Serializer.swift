@@ -7,6 +7,8 @@
 
 import struct Foundation.Data
 import struct Foundation.Date
+import class Smithy.BigDecimal
+import class Smithy.BigInteger
 @_spi(SchemaBasedSerde)
 import enum Smithy.Prelude
 @_spi(SchemaBasedSerde)
@@ -14,8 +16,6 @@ import class Smithy.Schema
 import enum Smithy.ShapeType
 @_spi(SchemaBasedSerde)
 import class Smithy.TimestampFormatTrait
-import class SmithySerialization.BigDecimal
-import class SmithySerialization.BigInteger
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.SerializableStruct
 @_spi(SchemaBasedSerde)

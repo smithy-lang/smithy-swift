@@ -12,7 +12,7 @@ package import AwsCommonRuntimeKit
 /// Math operations are not supported. Use `toString()` to export the value to a library that does.
 ///
 /// `AwsCommonRuntimeKit` declares a type with the same name. A file that imports both modules must qualify
-/// the type, e.g. `SmithySerialization.BigInteger`.
+/// the type, e.g. `Smithy.BigInteger`.
 public final class BigInteger: Hashable, CustomStringConvertible, Sendable {
     package let crt: AwsCommonRuntimeKit.BigInteger
 
@@ -25,7 +25,7 @@ public final class BigInteger: Hashable, CustomStringConvertible, Sendable {
         do {
             self.init(crt: try AwsCommonRuntimeKit.BigInteger(string))
         } catch {
-            throw SerializerError("Invalid BigInteger \"\(string)\": \(error)")
+            throw ClientError.invalidValue("Invalid BigInteger \"\(string)\": \(error)")
         }
     }
 
@@ -34,7 +34,7 @@ public final class BigInteger: Hashable, CustomStringConvertible, Sendable {
         do {
             return try crt.toString()
         } catch {
-            throw SerializerError("Could not convert BigInteger to string: \(error)")
+            throw ClientError.invalidValue("Could not convert BigInteger to string: \(error)")
         }
     }
 

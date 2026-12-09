@@ -8,6 +8,8 @@
 import struct Foundation.Data
 import struct Foundation.Date
 import class Foundation.ISO8601DateFormatter
+import class Smithy.BigDecimal
+import class Smithy.BigInteger
 @_spi(SchemaBasedSerde)
 import class Smithy.Schema
 @_spi(SchemaBasedSerde)

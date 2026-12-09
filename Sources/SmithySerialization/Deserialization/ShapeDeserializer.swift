@@ -7,6 +7,8 @@
 
 import struct Foundation.Data
 import struct Foundation.Date
+import class Smithy.BigDecimal
+import class Smithy.BigInteger
 import enum Smithy.ByteStream
 @_spi(SchemaBasedSerde)
 import class Smithy.Schema

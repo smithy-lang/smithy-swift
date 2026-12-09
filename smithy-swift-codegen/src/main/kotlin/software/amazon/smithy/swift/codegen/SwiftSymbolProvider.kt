@@ -164,8 +164,8 @@ class SwiftSymbolProvider(
             .putProperty("shape", shape)
             .putProperty("decl", SwiftDeclaration.CLASS.keyword)
             .name(typeName)
-            .namespace(SwiftDependency.SMITHY_SERIALIZATION.target, ".")
-            .addDependency(SwiftDependency.SMITHY_SERIALIZATION)
+            .namespace(SwiftDependency.SMITHY.target, ".")
+            .addDependency(SwiftDependency.SMITHY)
 
     override fun stringShape(shape: StringShape): Symbol {
         val enumTrait = shape.getTrait(EnumTrait::class.java)

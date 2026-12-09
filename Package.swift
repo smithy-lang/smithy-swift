@@ -95,14 +95,12 @@ var runtimeTargets: [PackageDescription.Target] {
             name: "Smithy",
             dependencies: [
                 .product(name: "Logging", package: "swift-log"),
+                .product(name: "AwsCommonRuntimeKit", package: "aws-crt-swift"),
             ]
         ),
         .target(
             name: "SmithySerialization",
-            dependencies: [
-                "Smithy",
-                .product(name: "AwsCommonRuntimeKit", package: "aws-crt-swift"),
-            ]
+            dependencies: ["Smithy"]
         ),
         .target(
             name: "SmithyTelemetryAPI",

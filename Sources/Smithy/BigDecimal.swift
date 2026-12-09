@@ -14,7 +14,7 @@ package import AwsCommonRuntimeKit
 /// Math operations are not supported. Use `toString()` to export the value to a library that does.
 ///
 /// `AwsCommonRuntimeKit` declares a type with the same name. A file that imports both modules must qualify
-/// the type, e.g. `SmithySerialization.BigDecimal`.
+/// the type, e.g. `Smithy.BigDecimal`.
 public final class BigDecimal: Hashable, CustomStringConvertible, Sendable {
     package let crt: AwsCommonRuntimeKit.BigDecimal
 
@@ -28,7 +28,7 @@ public final class BigDecimal: Hashable, CustomStringConvertible, Sendable {
         do {
             self.init(crt: try AwsCommonRuntimeKit.BigDecimal(string))
         } catch {
-            throw SerializerError("Invalid BigDecimal \"\(string)\": \(error)")
+            throw ClientError.invalidValue("Invalid BigDecimal \"\(string)\": \(error)")
         }
     }
 
@@ -37,7 +37,7 @@ public final class BigDecimal: Hashable, CustomStringConvertible, Sendable {
         do {
             return try crt.toString()
         } catch {
-            throw SerializerError("Could not convert BigDecimal to string: \(error)")
+            throw ClientError.invalidValue("Could not convert BigDecimal to string: \(error)")
         }
     }
 

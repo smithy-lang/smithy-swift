@@ -78,9 +78,9 @@ class SwiftSymbolProviderTest {
 
     @Test
     fun `it maps bigInteger and bigDecimal to arbitrary-precision types when schema-based`() {
-        assertEquals("SmithySerialization.BigInteger", symbolFor("bigInteger", true).fullName)
-        assertEquals("SmithySerialization.BigDecimal", symbolFor("bigDecimal", true).fullName)
-        assertEquals("SmithySerialization.BigInteger", symbolFor("custom", true).fullName)
+        assertEquals("Smithy.BigInteger", symbolFor("bigInteger", true).fullName)
+        assertEquals("Smithy.BigDecimal", symbolFor("bigDecimal", true).fullName)
+        assertEquals("Smithy.BigInteger", symbolFor("custom", true).fullName)
     }
 
     @Test
@@ -93,15 +93,15 @@ class SwiftSymbolProviderTest {
     fun `it renders bigInteger and bigDecimal defaults as constructor calls when schema-based`() {
         val writer = SwiftWriter("test", moduleName = "TestModule")
         assertEquals(
-            "try! SmithySerialization.BigInteger(\"0\")",
+            "try! Smithy.BigInteger(\"0\")",
             symbolFor("zeroInteger", true).defaultValueFromClosure(writer),
         )
         assertEquals(
-            "try! SmithySerialization.BigDecimal(\"1.5\")",
+            "try! Smithy.BigDecimal(\"1.5\")",
             symbolFor("decimalWithDefault", true).defaultValueFromClosure(writer),
         )
         assertEquals(
-            "try! SmithySerialization.BigInteger(\"123456789012345678901234567890\")",
+            "try! Smithy.BigInteger(\"123456789012345678901234567890\")",
             symbolFor("largeInteger", true).defaultValueFromClosure(writer),
         )
     }
