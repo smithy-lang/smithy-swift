@@ -62,7 +62,7 @@ open class EC2QueryProtocolGenerator(
             // to the orchestrator
             operationMiddleware.removeMiddleware(operation, "DeserializeMiddleware")
 
-            // Remove these middlewares; the path is set by a plugin, and ec2Query binds no members
+            // Remove these middlewares; the client protocol sets the path, and ec2Query binds no members
             // to the query string or headers
             operationMiddleware.removeMiddleware(operation, "OperationInputUrlPathMiddleware")
             operationMiddleware.removeMiddleware(operation, "OperationInputQueryItemMiddleware")

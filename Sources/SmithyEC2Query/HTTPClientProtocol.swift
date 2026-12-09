@@ -32,6 +32,8 @@ import struct SmithySerialization.Operation
 import protocol SmithySerialization.SerializableStruct
 @_spi(SchemaBasedSerde)
 import class SmithyXML.Deserializer
+@_spi(SchemaBasedSerde)
+import struct SmithyXML.XMLCodec
 
 /// The client side of the `ec2Query` protocol.
 ///
@@ -47,7 +49,10 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
 
     public var id: ShapeID { .init("aws.protocols", "ec2Query") }
 
-    public var codec: any SmithySerialization.Codec { Codec() }
+    /// `nil`, since ec2Query requests are form URL-encoded but responses are XML.
+    ///
+    /// The form URL-encoded request serializer is created directly, and responses are read with `XMLCodec`.
+    public var codec: (any SmithySerialization.Codec)? { nil }
 
     /// Creates the ec2Query client protocol for a service.
     /// - Parameter version: The `version` of the service shape, i.e. `2010-05-08`.
@@ -69,6 +74,10 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
         )
         try input.serialize(serializer)
         requestBuilder.withBody(.data(try serializer.data))
+
+        // ec2Query requests are always sent to the path `/`.
+        requestBuilder.withPath("/")
+        context.path = requestBuilder.path
     }
 
     public func deserializeResponse<Input, Output>(
@@ -80,7 +89,7 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
 
         if response.statusCode.isSuccess {
             // The output is the <OperationNameResponse> element, with no other wrapper.
-            return try Output.deserialize(SmithyXML.Deserializer(data: data))
+            return try Output.deserialize(Self.responseCodec.makeDeserializer(data: data))
         }
 
         // The error is wrapped in <Response><Errors><Error>.  Read its code & message first.
@@ -125,6 +134,9 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
         // Throw the error to the caller
         throw modeledError
     }
+
+    /// The codec for an ec2Query response, which reads the root element.
+    private static let responseCodec = XMLCodec()
 
     /// Returns a deserializer for the `Errors/Error` element of an ec2Query error response.
     private static func errorDeserializer(data: Data) throws -> SmithyXML.Deserializer {
