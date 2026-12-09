@@ -235,7 +235,11 @@ public final class Deserializer: ShapeDeserializer {
             }
             return ListDocument(value: documentList)
         case .number(let number):
-            return BigDecimalDocument(value: number.doubleValue)
+            // JSONSerialization may have rounded a number it can't hold exactly
+            guard let decimal = try? BigDecimal(number.stringValue) else {
+                return BigDecimalDocument(value: number.doubleValue)
+            }
+            return BigDecimalDocument(value: decimal)
         case .bool(let bool):
             return BooleanDocument(value: bool)
         case .string(let string):

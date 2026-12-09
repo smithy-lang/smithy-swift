@@ -256,4 +256,30 @@ class DocumentTests: XCTestCase {
         }
         XCTAssertEqual(list, [["a": ["1"]], ["b": ["2"]]])
     }
+
+    func test_document_readsABigNumberWithoutLosingDigits() throws {
+        let data = Data(#"{"document":[123456789012345678901234567890,-0.100000000000000000000001]}"#.utf8)
+        let subject = try Deserializer(usesJSONNameTrait: false, data: data)
+        let output = try SerdeOperationOutput.deserialize(subject)
+        let list = try XCTUnwrap(output.document?.asList())
+
+        XCTAssertEqual(try list[0].asBigIntegerValue(), try BigInteger("123456789012345678901234567890"))
+        XCTAssertEqual(try list[1].asBigDecimalValue(), try BigDecimal("-0.100000000000000000000001"))
+    }
+
+    func test_document_writesABigNumberWithAllItsDigits() throws {
+        let subject = Serializer(usesJSONNameTrait: false)
+        let document = Document(ListDocument(value: [
+            BigIntegerDocument(value: try BigInteger("123456789012345678901234567890")),
+            BigDecimalDocument(value: try BigDecimal("-0.100000000000000000000001")),
+        ]))
+        let input = SerdeOperationInput(document: document)
+
+        try input.serialize(subject)
+
+        XCTAssertEqual(
+            try subject.data,
+            Data(#"{"document":[123456789012345678901234567890,-100000000000000000000001e-24]}"#.utf8)
+        )
+    }
 }

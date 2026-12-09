@@ -8,10 +8,21 @@
 @_spi(SmithyDocumentImpl)
 public struct BigDecimalDocument: SmithyDocument {
     public var type: ShapeType { .bigDecimal }
+
+    /// The closest `Double`, which the narrower accessors use.
     let value: Double
+
+    /// The exact value, or `nil` if the document was made from a `Double` that is NaN or infinite.
+    let decimal: BigDecimal?
 
     public init(value: Double) {
         self.value = value
+        self.decimal = try? BigDecimal(double: value)
+    }
+
+    public init(value: BigDecimal) {
+        self.value = Double(value.description) ?? .nan
+        self.decimal = value
     }
 
     public func asByte() throws -> Int8 {
@@ -54,10 +65,27 @@ public struct BigDecimalDocument: SmithyDocument {
     }
 
     public func asBigInteger() throws -> Int64 {
-        Int64(value)
+        guard value.isFinite, let long = Int64(exactly: value.rounded(.towardZero)) else {
+            throw DocumentError.numberOverflow("BigDecimal \(value) overflows bigInteger")
+        }
+        return long
     }
 
     public func asBigDecimal() throws -> Double {
         value
+    }
+
+    public func asBigIntegerValue() throws -> BigInteger {
+        guard let text = decimal?.wholeNumberText() else {
+            throw DocumentError.numberOverflow("BigDecimal \(value) is not a whole number")
+        }
+        return try BigInteger(text)
+    }
+
+    public func asBigDecimalValue() throws -> BigDecimal {
+        guard let decimal else {
+            throw DocumentError.numberOverflow("BigDecimal \(value) is not a finite number")
+        }
+        return decimal
     }
 }
