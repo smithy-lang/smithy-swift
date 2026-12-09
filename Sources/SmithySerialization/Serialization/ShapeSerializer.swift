@@ -126,7 +126,13 @@ public extension ShapeSerializer {
         case .double:
             try writeDouble(schema, value.asDouble())
         case .bigDecimal:
-            try writeBigDecimal(schema, BigDecimal("\(value.asBigDecimal())"))
+            let double = try value.asBigDecimal()
+            guard double.isFinite else {
+                try writeDouble(schema, double)
+                return
+            }
+            let text = "\(double)"
+            try writeBigDecimal(schema, BigDecimal(text.hasSuffix(".0") ? String(text.dropLast(2)) : text))
         case .bigInteger:
             try writeBigInteger(schema, BigInteger("\(value.asBigInteger())"))
         case .list, .set:

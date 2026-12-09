@@ -98,6 +98,23 @@ final class BigNumberTests: XCTestCase {
         XCTAssertThrowsError(try deserialize(memberName: "bigDecimal", .text("1.5")))
     }
 
+    func test_readBigDecimal_namesTheMemberWhenADecimalFractionIsMalformed() throws {
+        // a decimal fraction whose exponent doesn't fit in an Int64
+        let encoder = try CBOREncoder()
+        encoder.encode(.map_start(1))
+        encoder.encode(.text("bigDecimal"))
+        encoder.encode(.tag(4))
+        encoder.encode(.array_start(2))
+        encoder.encode(.uint(UInt64(Int64.max) + 1))
+        encoder.encode(.uint(1))
+
+        XCTAssertThrowsError(
+            try BigNumBodyOutput.deserialize(SmithyCBOR.Deserializer(data: Data(encoder.getEncoded())))
+        ) { error in
+            XCTAssertTrue("\(error)".contains("could not be read as a decimal"), "\(error)")
+        }
+    }
+
     func test_readBigNumbers_roundTripsThroughSerializerAndDeserializer() throws {
         let input = BigNumBodyInput(
             bigDecimal: try BigDecimal("-0.100000000000000000000001"),

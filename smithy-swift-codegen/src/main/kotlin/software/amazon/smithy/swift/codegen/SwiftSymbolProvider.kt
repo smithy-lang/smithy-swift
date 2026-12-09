@@ -413,7 +413,13 @@ class SwiftSymbolProvider(
             is BigIntegerShape, is BigDecimalShape -> {
                 if (!useArbitraryPrecision) return builder.defaultValue(defaultValueLiteral)
                 val typeName = if (targetShape is BigIntegerShape) "BigInteger" else "BigDecimal"
-                val plainLiteral = java.math.BigDecimal(defaultValueLiteral).toPlainString()
+                val decimal = java.math.BigDecimal(defaultValueLiteral)
+                val plainLiteral =
+                    if (targetShape is BigIntegerShape) {
+                        decimal.toBigIntegerExact().toString()
+                    } else {
+                        decimal.toPlainString()
+                    }
                 val bigNumberSymbol = arbitraryPrecisionSymbolBuilder(targetShape, typeName).build()
                 builder.defaultValueClosure { writer -> writer.format("try! \$N(\$S)", bigNumberSymbol, plainLiteral) }
             }

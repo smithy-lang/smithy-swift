@@ -12,7 +12,10 @@ package import AwsCommonRuntimeKit
 /// Scale is preserved: `"1.50"` is not equal to `"1.5"`.
 ///
 /// Math operations are not supported. Use `toString()` to export the value to a library that does.
-public final class BigDecimal: Equatable, CustomStringConvertible, Sendable {
+///
+/// `AwsCommonRuntimeKit` declares a type with the same name. A file that imports both modules must qualify
+/// the type, e.g. `SmithySerialization.BigDecimal`.
+public final class BigDecimal: Hashable, CustomStringConvertible, Sendable {
     package let crt: AwsCommonRuntimeKit.BigDecimal
 
     package init(crt: AwsCommonRuntimeKit.BigDecimal) {
@@ -42,5 +45,9 @@ public final class BigDecimal: Equatable, CustomStringConvertible, Sendable {
 
     public static func == (lhs: BigDecimal, rhs: BigDecimal) -> Bool {
         lhs.crt == rhs.crt
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(crt.description)
     }
 }

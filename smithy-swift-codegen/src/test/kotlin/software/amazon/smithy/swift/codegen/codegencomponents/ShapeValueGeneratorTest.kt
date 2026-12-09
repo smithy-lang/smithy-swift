@@ -753,4 +753,34 @@ MyStruct(
 """
         contents.shouldContainOnlyOnce(expected)
     }
+
+    @Test
+    fun `it renders a whole-valued decimal literal as integer text for a BigInteger when schema-based`() {
+        val member =
+            MemberShape
+                .builder()
+                .id("foo.bar#MyStruct\$bigIntMember")
+                .target("smithy.api#BigInteger")
+                .build()
+        val struct =
+            StructureShape
+                .builder()
+                .id("foo.bar#MyStruct")
+                .addMember(member)
+                .build()
+        val model =
+            Model
+                .assembler()
+                .addShapes(struct, member)
+                .assemble()
+                .unwrap()
+
+        val provider: SymbolProvider = SwiftCodegenPlugin.createSymbolProvider(model, model.defaultSettings(forceSchemaBased = true))
+        val writer = SwiftWriter("test", moduleName = "TestModule")
+        val params = Node.objectNodeBuilder().withMember("bigIntMember", 3.0).build()
+
+        ShapeValueGenerator(model, provider).writeShapeValueInline(writer, model.expectShape(ShapeId.from("foo.bar#MyStruct")), params)
+
+        writer.toString().shouldContainOnlyOnce("bigIntMember: try! SmithySerialization.BigInteger(\"3\")")
+    }
 }

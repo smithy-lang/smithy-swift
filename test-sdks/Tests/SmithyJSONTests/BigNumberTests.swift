@@ -99,6 +99,21 @@ final class BigNumberTests: XCTestCase {
         XCTAssertEqual(output.bigInteger, try BigInteger(largeInteger))
     }
 
+    func test_readBigInteger_readsFractionalDigitsInExponentForm() throws {
+        let output = try deserialize(#"{"bigInteger":1.5e20}"#)
+
+        XCTAssertEqual(output.bigInteger, try BigInteger("150000000000000000000"))
+    }
+
+    func test_readBigInteger_throwsForNumberADoubleMayHaveRounded() throws {
+        XCTAssertThrowsError(try deserialize(#"{"bigInteger":1.2345678901234568e29}"#))
+    }
+
+    func test_bigNumbers_areHashable() throws {
+        XCTAssertEqual(Set([try BigInteger("5"), try BigInteger("5"), try BigInteger("6")]).count, 2)
+        XCTAssertEqual(Set([try BigDecimal("1.50"), try BigDecimal("1.50"), try BigDecimal("1.5")]).count, 2)
+    }
+
     func test_readBigDecimal_readsFractionalValue() throws {
         let output = try deserialize(#"{"bigDecimal":-0.25}"#)
 

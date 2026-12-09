@@ -10,7 +10,10 @@ package import AwsCommonRuntimeKit
 /// An immutable, arbitrary-precision signed integer.
 ///
 /// Math operations are not supported. Use `toString()` to export the value to a library that does.
-public final class BigInteger: Equatable, CustomStringConvertible, Sendable {
+///
+/// `AwsCommonRuntimeKit` declares a type with the same name. A file that imports both modules must qualify
+/// the type, e.g. `SmithySerialization.BigInteger`.
+public final class BigInteger: Hashable, CustomStringConvertible, Sendable {
     package let crt: AwsCommonRuntimeKit.BigInteger
 
     package init(crt: AwsCommonRuntimeKit.BigInteger) {
@@ -39,5 +42,9 @@ public final class BigInteger: Equatable, CustomStringConvertible, Sendable {
 
     public static func == (lhs: BigInteger, rhs: BigInteger) -> Bool {
         lhs.crt == rhs.crt
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(crt.description)
     }
 }

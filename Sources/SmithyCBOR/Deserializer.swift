@@ -6,6 +6,7 @@
 //
 
 import class AwsCommonRuntimeKit.CBORDecoder
+import enum AwsCommonRuntimeKit.CBORType
 import struct Foundation.Data
 import struct Foundation.Date
 @_spi(SchemaBasedSerde)
@@ -186,12 +187,14 @@ public class Deserializer: ShapeDeserializer {
             throw CBORDecoderError("member \(schema.id) ended unexpectedly")
         }
         try nullCheck()
-        // A decimal fraction (tag 4) is the expected encoding.  The decoder is left unmoved on failure,
-        // so fall back to accepting any other CBOR number.
-        if let decimal = try? decoder.popNextBigDecimal() {
-            return BigDecimal(crt: decimal)
+        // A decimal fraction (tag 4) is the expected encoding, and the decoder reads it as `.bigDecimal`.  Any other
+        // CBOR number is accepted too.
+        let next: CBORType
+        do {
+            next = try decoder.popNext()
+        } catch {
+            throw CBORDecoderError("member \(schema.id) could not be read as a decimal: \(error)")
         }
-        let next = try decoder.popNext()
         do {
             switch next {
             case .bigDecimal(let value):

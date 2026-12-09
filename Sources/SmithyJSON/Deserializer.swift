@@ -181,11 +181,29 @@ public final class Deserializer: ShapeDeserializer {
         if let bigInteger = try? BigInteger(text) { return bigInteger }
 
         // A whole number held as a floating-point value is written in exponent form, e.g. "1e+20".
-        let double = number.doubleValue
-        guard double.isFinite, double == double.rounded() else {
-            throw SerializerError("Number \(text) is not an integer")
+        guard let wholeNumber = Self.wholeNumber(fromExponentForm: text) else {
+            throw SerializerError("Number \(text) is not a whole number that can be read exactly")
         }
-        return try BigInteger(NSString(format: "%.0f", double) as String)
+        return try BigInteger(wholeNumber)
+    }
+
+    /// Expands the exponent form of a double, e.g. "1.5e+20", to the digits of a whole number.
+    ///
+    /// A double prints the fewest digits that identify it, so a number of up to 15 digits is what was sent.  A longer
+    /// one may have been rounded when it was parsed, and is rejected rather than returned with digits that were
+    /// never sent.  Returns `nil` for a number that isn't whole or can't be trusted.
+    private static func wholeNumber(fromExponentForm text: String) -> String? {
+        let parts = text.lowercased().split(separator: "e", maxSplits: 1)
+        guard parts.count == 2, let exponent = Int(parts[1]) else { return nil }
+        let isNegative = parts[0].hasPrefix("-")
+        let mantissa = parts[0].drop { $0 == "-" || $0 == "+" }
+        let pieces = mantissa.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+        let fraction = pieces.count > 1 ? pieces[1] : ""
+        let digits = (pieces[0] + fraction).drop { $0 == "0" }
+        let shift = exponent - fraction.count
+        guard digits.count <= 15, shift >= 0, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        if digits.isEmpty { return "0" }
+        return (isNegative ? "-" : "") + digits + String(repeating: "0", count: shift)
     }
 
     public func readBigDecimal(_ schema: Schema) throws -> BigDecimal {

@@ -365,7 +365,13 @@ class ShapeValueGenerator(
                     val symbol = generator.symbolProvider.toSymbol(currShape)
                     if (symbol.namespace == SwiftDependency.SMITHY_SERIALIZATION.target) {
                         // Arbitrary-precision types are constructed from the exact text of the number
-                        val plainLiteral = java.math.BigDecimal(node.value.toString()).toPlainString()
+                        val decimal = java.math.BigDecimal(node.value.toString())
+                        val plainLiteral =
+                            if (currShape.type == ShapeType.BIG_INTEGER) {
+                                decimal.toBigIntegerExact().toString()
+                            } else {
+                                decimal.toPlainString()
+                            }
                         writer.writeInline("try! \$N(\$S)", symbol, plainLiteral)
                     } else {
                         writer.writeInline("\$L", node.value)
