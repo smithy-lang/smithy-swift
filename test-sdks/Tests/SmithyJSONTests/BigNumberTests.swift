@@ -114,7 +114,8 @@ final class BigNumberTests: XCTestCase {
     }
 
     func test_readBigInteger_throwsForNumberADoubleMayHaveRounded() throws {
-        XCTAssertThrowsError(try deserialize(#"{"bigInteger":1.2345678901234568e29}"#))
+        // the exponent is beyond what Foundation holds exactly on Linux, so it's read as a Double on every platform
+        XCTAssertThrowsError(try deserialize(#"{"bigInteger":1.2345678901234567e200}"#))
     }
 
     func test_bigNumbers_areHashable() throws {
