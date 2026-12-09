@@ -72,17 +72,16 @@ public struct BigIntegerDocument: SmithyDocument {
         try BigDecimal(try value.toString())
     }
 
-    // A number beyond the range of a Double rounds to infinity.
     private func double() throws -> Double {
-        guard let double = Double(value.description) else {
-            throw DocumentError.typeMismatch("BigInteger \(value) is not a number")
+        guard let double = Double(value.description), double.isFinite else {
+            throw DocumentError.numberOverflow("BigInteger \(value) overflows double")
         }
         return double
     }
 
     private func float() throws -> Float {
-        guard let float = Float(value.description) else {
-            throw DocumentError.typeMismatch("BigInteger \(value) is not a number")
+        guard let float = Float(value.description), float.isFinite else {
+            throw DocumentError.numberOverflow("BigInteger \(value) overflows float")
         }
         return float
     }

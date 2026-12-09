@@ -105,6 +105,14 @@ final class BigNumberTests: XCTestCase {
         XCTAssertEqual(output.bigInteger, try BigInteger("150000000000000000000"))
     }
 
+    func test_readBigInteger_readsAWholeNumberWrittenWithAFraction() throws {
+        XCTAssertEqual(try deserialize(#"{"bigInteger":5.0}"#).bigInteger, try BigInteger("5"))
+        XCTAssertEqual(
+            try deserialize(#"{"bigInteger":123456789012345.0}"#).bigInteger,
+            try BigInteger("123456789012345")
+        )
+    }
+
     func test_readBigInteger_throwsForNumberADoubleMayHaveRounded() throws {
         XCTAssertThrowsError(try deserialize(#"{"bigInteger":1.2345678901234568e29}"#))
     }

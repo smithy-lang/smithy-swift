@@ -67,15 +67,13 @@ public final class BigDecimal: Hashable, CustomStringConvertible, Sendable {
     private func parts() -> (isNegative: Bool, digits: String, exponent: Int64)? {
         guard let text = try? toString() else { return nil }
         let pieces = text.split(separator: "e", maxSplits: 1)
-        guard pieces.count == 2, var exponent = Int64(pieces[1]) else { return nil }
+        guard pieces.count == 2, let exponent = Int64(pieces[1]) else { return nil }
         let isNegative = pieces[0].hasPrefix("-")
-        var digits = Substring(pieces[0].drop { $0 == "-" || $0 == "+" })
-        while digits.count > 1, digits.hasSuffix("0"), exponent < Int64.max {
-            digits = digits.dropLast()
-            exponent += 1
-        }
-        if digits == "0" { return (false, "0", 0) }
-        return (isNegative, String(digits), exponent)
+        let digits = pieces[0].drop { $0 == "-" || $0 == "+" }
+        guard let lastNonZero = digits.lastIndex(where: { $0 != "0" }) else { return (false, "0", 0) }
+        let trailingZeros = Int64(digits.distance(from: lastNonZero, to: digits.endIndex) - 1)
+        guard exponent <= Int64.max - trailingZeros else { return nil }
+        return (isNegative, String(digits[...lastNonZero]), exponent + trailingZeros)
     }
 
     /// The base-10 representation.

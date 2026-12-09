@@ -30,6 +30,14 @@ final class DocumentBigNumberTests: XCTestCase {
         XCTAssertThrowsError(try document.asBigInteger())
     }
 
+    func test_bigIntegerDocument_throwsReadingAValueBeyondDoubleAsADouble() throws {
+        let document = Document(BigIntegerDocument(value: try BigInteger("1" + String(repeating: "0", count: 400))))
+
+        XCTAssertThrowsError(try document.asDouble())
+        XCTAssertThrowsError(try document.asFloat())
+        XCTAssertThrowsError(try document.asBigDecimal())
+    }
+
     func test_bigIntegerDocument_madeFromInt64_roundTrips() throws {
         let document = Document(BigIntegerDocument(value: Int64.min))
 
@@ -85,6 +93,15 @@ final class DocumentBigNumberTests: XCTestCase {
         XCTAssertEqual(lhs, Document(BigIntegerDocument(value: try BigInteger(beyondInt64))))
         XCTAssertNotEqual(lhs, Document(BigIntegerDocument(value: try BigInteger("123456789012345678901234567891"))))
         XCTAssertEqual(Document(LongDocument(value: 5)), Document(BigIntegerDocument(value: 5)))
+    }
+
+    func test_equality_comparesBigDecimalsWithManyTrailingZeros() throws {
+        let zeros = String(repeating: "0", count: 3000)
+
+        XCTAssertEqual(
+            Document(BigDecimalDocument(value: try BigDecimal("1\(zeros).0"))),
+            Document(BigDecimalDocument(value: try BigDecimal("1e3000")))
+        )
     }
 
     func test_equality_comparesBigDecimalsByValueRegardlessOfScale() throws {
