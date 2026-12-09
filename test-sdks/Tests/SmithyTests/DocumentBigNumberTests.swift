@@ -63,18 +63,6 @@ final class DocumentBigNumberTests: XCTestCase {
         XCTAssertThrowsError(try Document(BigDecimalDocument(value: try BigDecimal("1.5"))).asBigIntegerValue())
     }
 
-    func test_bigDecimalDocument_madeFromDouble_dropsTheTrailingZero() throws {
-        XCTAssertEqual(try Document(BigDecimalDocument(value: 5.0)).asBigDecimalValue(), try BigDecimal("5"))
-        XCTAssertEqual(try Document(BigDecimalDocument(value: 0.1)).asBigDecimalValue(), try BigDecimal("0.1"))
-    }
-
-    func test_bigDecimalDocument_madeFromNonFiniteDouble_hasNoBigDecimal() throws {
-        let document = Document(BigDecimalDocument(value: .infinity))
-
-        XCTAssertThrowsError(try document.asBigDecimalValue())
-        XCTAssertEqual(try document.asDouble(), .infinity)
-    }
-
     // MARK: - Other documents
 
     func test_otherNumberDocuments_convertToBigNumbers() throws {

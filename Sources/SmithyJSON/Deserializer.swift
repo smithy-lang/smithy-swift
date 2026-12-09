@@ -237,7 +237,7 @@ public final class Deserializer: ShapeDeserializer {
         case .number(let number):
             // JSONSerialization may have rounded a number it can't hold exactly
             guard let decimal = try? BigDecimal(number.stringValue) else {
-                return BigDecimalDocument(value: number.doubleValue)
+                throw SerializerError("Number \(number.stringValue) is not a decimal")
             }
             return BigDecimalDocument(value: decimal)
         case .bool(let bool):

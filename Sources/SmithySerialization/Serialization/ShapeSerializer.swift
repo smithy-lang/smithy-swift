@@ -128,12 +128,7 @@ public extension ShapeSerializer {
         case .double:
             try writeDouble(schema, value.asDouble())
         case .bigDecimal:
-            guard let bigDecimal = try? value.asBigDecimalValue() else {
-                // NaN and infinity have no BigDecimal
-                try writeDouble(schema, value.asDouble())
-                return
-            }
-            try writeBigDecimal(schema, bigDecimal)
+            try writeBigDecimal(schema, value.asBigDecimalValue())
         case .bigInteger:
             try writeBigInteger(schema, value.asBigIntegerValue())
         case .list, .set:
