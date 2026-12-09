@@ -201,7 +201,7 @@ public final class Deserializer: ShapeDeserializer {
         let shift = exponent - fraction.count
         guard digits.count <= 15, shift >= 0, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
         if digits.isEmpty { return "0" }
-        return (isNegative ? "-" : "") + digits + String(repeating: "0", count: shift)
+        return (isNegative ? "-" : "") + String(digits) + String(repeating: "0", count: shift)
     }
 
     public func readBigDecimal(_ schema: Schema) throws -> BigDecimal {
