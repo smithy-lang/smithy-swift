@@ -12,8 +12,7 @@ import Testing
 
 /// Helpers for Swift Testing-based HTTP protocol request serialization tests.
 ///
-/// Conform a Swift Testing suite to this protocol to use the helpers.  This is the Swift Testing
-/// counterpart to the XCTest-based `HttpRequestTestBase`.
+/// Conform a Swift Testing suite to this protocol to use the helpers.
 public protocol HTTPRequestProtocolTestSuite {}
 
 public extension HTTPRequestProtocolTestSuite {

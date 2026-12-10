@@ -15,8 +15,6 @@ import SmithyHTTPAPI
 public struct BodyMiddleware<OperationStackInput,
                              OperationStackOutput,
                              Writer: SmithyWriter> {
-    public let id: Swift.String = "BodyMiddleware"
-
     let rootNodeInfo: Writer.NodeInfo
     let inputWritingClosure: WritingClosure<OperationStackInput, Writer>
 

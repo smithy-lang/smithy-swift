@@ -13,11 +13,11 @@ object SmithyTestUtilTypes {
     val SerdeBenchmarker = runtimeSymbol("SerdeBenchmarker", SwiftDeclaration.STRUCT)
     val SerdeBenchmarkTelemetryProvider = runtimeSymbol("SerdeBenchmarkTelemetryProvider", SwiftDeclaration.CLASS)
     val HTTPRequestProtocolTestSuite = runtimeSymbol("HTTPRequestProtocolTestSuite", SwiftDeclaration.PROTOCOL)
-    val HttpResponseTestBase = runtimeSymbol("HttpResponseTestBase", SwiftDeclaration.CLASS)
+    val HTTPResponseProtocolTestSuite = runtimeSymbol("HTTPResponseProtocolTestSuite", SwiftDeclaration.PROTOCOL)
     val ProtocolTestClient = runtimeSymbol("ProtocolTestClient", SwiftDeclaration.CLASS)
     val ProtocolResponseTestClient = runtimeSymbol("ProtocolResponseTestClient", SwiftDeclaration.CLASS)
     val ProtocolTestIdempotencyTokenGenerator = runtimeSymbol("ProtocolTestIdempotencyTokenGenerator", SwiftDeclaration.CLASS)
-    val EventStreamTestUtil = runtimeSymbol("EventStreamTestUtil", SwiftDeclaration.ENUM)
+    val EventStreamProtocolTestSuite = runtimeSymbol("EventStreamProtocolTestSuite", SwiftDeclaration.PROTOCOL)
     val EventStreamTestInterceptorProvider = runtimeSymbol("EventStreamTestInterceptorProvider", SwiftDeclaration.STRUCT)
 }
 

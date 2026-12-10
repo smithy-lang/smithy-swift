@@ -22,15 +22,12 @@ import software.amazon.smithy.swift.codegen.integration.serde.readwrite.awsProto
 import software.amazon.smithy.swift.codegen.integration.serde.readwrite.requestWireProtocol
 import software.amazon.smithy.swift.codegen.integration.serde.readwrite.responseWireProtocol
 import software.amazon.smithy.swift.codegen.model.RecursiveShapeBoxer
-import software.amazon.smithy.swift.codegen.model.hasEndpointRules
 import software.amazon.smithy.swift.codegen.model.hasTrait
 import software.amazon.smithy.swift.codegen.model.toLowerCamelCase
 import software.amazon.smithy.swift.codegen.swiftmodules.FoundationTypes
-import software.amazon.smithy.swift.codegen.swiftmodules.SmithyHTTPAPITypes
 import software.amazon.smithy.swift.codegen.swiftmodules.SmithyStreamsTypes
 import software.amazon.smithy.swift.codegen.swiftmodules.SmithyTestUtilTypes
 import software.amazon.smithy.swift.codegen.utils.isSerdeBenchmarkTest
-import java.util.Base64
 
 /**
  * Generates HTTP protocol unit tests for `httpResponseTest` cases
@@ -38,7 +35,7 @@ import java.util.Base64
 open class HttpProtocolUnitTestResponseGenerator protected constructor(
     builder: Builder,
 ) : HttpProtocolUnitTestGenerator<HttpResponseTestCase>(builder) {
-    override val baseTestClassSymbol = SmithyTestUtilTypes.HttpResponseTestBase
+    override val testSuiteProtocolSymbol = SmithyTestUtilTypes.HTTPResponseProtocolTestSuite
 
     protected open val inputShape: Shape?
         get() {
@@ -65,19 +62,13 @@ open class HttpProtocolUnitTestResponseGenerator protected constructor(
             renderExpectedOutput(test, it)
             writer.write("")
             renderAssertions(test, it)
-            writer.write("")
         }
     }
 
     protected fun renderBuildHttpResponse(test: HttpResponseTestCase) {
-        writer.openBlock("guard let httpResponse = buildHttpResponse(", ") else {") {
+        writer.openBlock("let httpResponse = buildHttpResponse(", ")") {
             renderBuildHttpResponseParams(test)
         }
-        writer.indent()
-        writer.write("XCTFail(\"Something is wrong with the created http response\")")
-        writer.write("return")
-        writer.dedent()
-        writer.write("}")
     }
 
     open fun renderExpectedBody(test: HttpResponseTestCase) {
@@ -87,26 +78,7 @@ open class HttpProtocolUnitTestResponseGenerator protected constructor(
         }
 
         val bodyContent = test.body.get()
-        val isCbor =
-            ctx.service.requestWireProtocol == WireProtocol.CBOR ||
-                ctx.service.awsProtocol == AWSProtocol.RPCV2_CBOR ||
-                ctx.service.responseWireProtocol == WireProtocol.CBOR ||
-                test.protocol == Rpcv2CborTrait.ID
-
-        val data: String =
-            if (isCbor) {
-                // Attempt to decode Base64 data once for CBOR
-                try {
-                    val decodedBytes = Base64.getDecoder().decode(bodyContent.trimEnd('\n'))
-                    "Data([${decodedBytes.joinToString(", ") { byte -> "0x%02X".format(byte) }}])"
-                } catch (e: IllegalArgumentException) {
-                    // Fallback to Swift Data representation for invalid Base64
-                    "Data(#\"\"\"\n$bodyContent\n\"\"\"#.utf8)"
-                }
-            } else {
-                // Non-CBOR protocols default
-                "Data(#\"\"\"\n$bodyContent\n\"\"\"#.utf8)"
-            }
+        val data = bodyDataLiteral(bodyContent, isCbor(test))
 
         operation.output.ifPresent {
             val outputShape = model.expectShape(it) as StructureShape
@@ -119,15 +91,24 @@ open class HttpProtocolUnitTestResponseGenerator protected constructor(
                         data,
                     )
                 } else {
-                    writer.write("content: .data($data)")
+                    writer.write("content: .data(\$L)", data)
                 }
             } else if (bodyContent.isBlank() && bodyHasDefaultValue()) {
-                writer.write("content: .data($data)")
+                writer.write("content: .data(\$L)", data)
             } else {
                 writer.write("content: nil")
             }
         }
     }
+
+    /**
+     * Whether the test's response body is CBOR, & is therefore base64-encoded in the test.
+     */
+    protected fun isCbor(test: HttpResponseTestCase): Boolean =
+        ctx.service.requestWireProtocol == WireProtocol.CBOR ||
+            ctx.service.awsProtocol == AWSProtocol.RPCV2_CBOR ||
+            ctx.service.responseWireProtocol == WireProtocol.CBOR ||
+            test.protocol == Rpcv2CborTrait.ID
 
     private fun bodyHasDefaultValue(): Boolean {
         var result = false
@@ -177,49 +158,13 @@ open class HttpProtocolUnitTestResponseGenerator protected constructor(
     }
 
     fun renderActualOutput(test: HttpResponseTestCase) {
-        val clientName = "${ctx.settings.clientBaseName}Client"
-        val region = "us-west-2"
-
-        // Create a client config.  Use a dummy for:
-        // - credential resolver
-        // - endpoint resolver (unless the test has endpoint rules)
-        // - HTTP client engine; a mock that returns the test's HTTPResponse is used
-
-        // Create benchmark telemetry for serde benchmark tests only
+        // Create & install benchmark telemetry for serde benchmark tests only
         if (test.isSerdeBenchmarkTest) {
-            writer.write(
-                "let telemetryProvider = \$N()",
-                SmithyTestUtilTypes.SerdeBenchmarkTelemetryProvider,
-            )
+            writer.write("let telemetryProvider = \$N()", SmithyTestUtilTypes.SerdeBenchmarkTelemetryProvider)
+            writer.write("let client = try await makeClient(httpResponse: httpResponse, telemetryProvider: telemetryProvider)")
+        } else {
+            writer.write("let client = try await makeClient(httpResponse: httpResponse)")
         }
-        writer.openBlock("let config = try await \$1L.\$1LConfig(", ")", clientName) {
-            writer.write("awsCredentialIdentityResolver: try \$N(),", SmithyTestUtilTypes.dummyIdentityResolver)
-            writer.write("region: \$S,", region)
-            writer.write("signingRegion: \$S,", region)
-            if (!ctx.service.hasEndpointRules()) {
-                writer.openBlock(
-                    "endpointResolver: \$L.StaticEndpointResolver(endpoint: try \$N(",
-                    ")),",
-                    ctx.settings.moduleName,
-                    SmithyHTTPAPITypes.Endpoint,
-                ) {
-                    writer.write("urlString: \"https://example.com\"")
-                }
-            }
-            // Install benchmark telemetry for serde benchmark tests only
-            if (test.isSerdeBenchmarkTest) {
-                writer.write("telemetryProvider: telemetryProvider,")
-            }
-            writer.write(
-                "retryStrategyOptions: \$N.make(),",
-                SmithyTestUtilTypes.ProtocolTestRetryStrategyOptions,
-            )
-            writer.write("httpClientEngine: ProtocolResponseTestClient(httpResponse: httpResponse)")
-        }
-        writer.write("")
-
-        // Create a client with the config
-        writer.write("let client = \$L(config: config)", clientName)
         writer.write("")
 
         // If input has any httpLabel-bound members, these must be filled so the request can succeed
@@ -253,6 +198,10 @@ open class HttpProtocolUnitTestResponseGenerator protected constructor(
             captureResponse(test)
         }
         writer.write("")
+    }
+
+    override fun renderSuiteHelpers() {
+        ctx.renderMakeClient(writer, ProtocolTestClientKind.RESPONSE, telemetryProvider = hasSerdeBenchmarkTests)
     }
 
     open fun captureResponse(test: HttpResponseTestCase) {
@@ -296,7 +245,7 @@ open class HttpProtocolUnitTestResponseGenerator protected constructor(
         outputShape: Shape,
     ) {
         if (test.isSerdeBenchmarkTest) return
-        writer.write("XCTAssertEqual(actual, expected)")
+        writer.write("#expect(actual == expected)")
     }
 
     open class Builder : HttpProtocolUnitTestGenerator.Builder<HttpResponseTestCase>() {

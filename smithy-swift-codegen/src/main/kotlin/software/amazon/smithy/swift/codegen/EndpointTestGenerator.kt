@@ -21,11 +21,12 @@ import software.amazon.smithy.swift.codegen.integration.ProtocolGenerator
 import software.amazon.smithy.swift.codegen.swiftmodules.ClientRuntimeTypes
 import software.amazon.smithy.swift.codegen.swiftmodules.SmithyHTTPAPITypes
 import software.amazon.smithy.swift.codegen.swiftmodules.SmithyTestUtilTypes
-import software.amazon.smithy.swift.codegen.swiftmodules.XCTestTypes
 import software.amazon.smithy.swift.codegen.utils.toLowerCamelCase
 
 /**
  * Generates code for EndpointResolver tests.
+ *
+ * The passed writer is expected to be opened with `useTestSuiteWriter`, which adds the imports that the tests use.
  */
 class EndpointTestGenerator(
     private val endpointTest: EndpointTestsTrait,
@@ -37,9 +38,6 @@ class EndpointTestGenerator(
             return 0
         }
 
-        writer.addImport(ctx.settings.moduleName, isTestable = true)
-        writer.addImport(SwiftDependency.XCTest.target)
-
         // used to filter out test params that are not valid
         val endpointParamsMembers =
             endpointParameters
@@ -48,16 +46,18 @@ class EndpointTestGenerator(
                 ?.toSet() ?: emptySet()
 
         var count = 0
-        writer.openBlock("class EndpointResolverTest: \$N {", "}", XCTestTypes.XCTestCase) {
+        writer.write("@Suite")
+        writer.openBlock("struct EndpointResolverTest {", "}") {
             writer.write("")
-            writer.openBlock("override class func setUp() {", "}") {
+            writer.openBlock("init() {", "}") {
                 writer.write("\$N.initialize()", SmithyTestUtilTypes.TestInitializer)
             }
             writer.write("")
 
             endpointTest.testCases.forEach { testCase ->
                 writer.write("/// \$L", testCase.documentation)
-                writer.openBlock("func testResolve${++count}() throws {", "}") {
+                writer.write("@Test")
+                writer.openBlock("func resolve${++count}() throws {", "}") {
                     writer.openBlock("let endpointParams = \$N(", ")", EndpointTypes.EndpointParams) {
                         val applicableParams =
                             testCase.params.members
@@ -79,19 +79,23 @@ class EndpointTestGenerator(
                             }
                         }
                     }
-                    writer.write("let resolver = try \$N()", EndpointTypes.DefaultEndpointResolver).write("")
+                    // Qualified with the module name, since ClientRuntime also has a type named DefaultEndpointResolver.
+                    writer
+                        .write(
+                            "let resolver = try \$L.\$L()",
+                            ctx.settings.moduleName,
+                            EndpointTypes.DefaultEndpointResolver.name,
+                        ).write("")
 
                     testCase.expect.error.ifPresent { error ->
-                        writer.openBlock(
-                            "XCTAssertThrowsError(try resolver.resolve(params: endpointParams)) { error in",
-                            "}",
-                        ) {
-                            writer.openBlock("switch error {", "}") {
-                                writer.dedent().write("case \$N.unresolved(let message):", ClientRuntimeTypes.Core.EndpointError)
-                                writer.indent().write("XCTAssertEqual(\$S, message)", error)
-                                writer.dedent().write("default:")
-                                writer.indent().write("XCTFail()")
-                            }
+                        // Errors other than EndpointError.unresolved are thrown out of the test, failing it.
+                        writer.write("do {")
+                        writer.indent {
+                            writer.write("_ = try resolver.resolve(params: endpointParams)")
+                            writer.write("Issue.record(\"Expected endpoint resolution to fail\")")
+                        }
+                        writer.openBlock("} catch \$N.unresolved(let message) {", "}", ClientRuntimeTypes.Core.EndpointError) {
+                            writer.write("#expect(message == \$S)", error)
                         }
                     }
                     testCase.expect.endpoint.ifPresent { endpoint ->
@@ -115,7 +119,7 @@ class EndpointTestGenerator(
                                 SmithyHTTPAPITypes.Endpoint,
                                 endpoint.url,
                             ).write("")
-                        writer.write("XCTAssertEqual(expected, actual)")
+                        writer.write("#expect(actual == expected)")
                     }
                 }
                 writer.write("")
@@ -153,27 +157,27 @@ class EndpointTestGenerator(
     private fun generateValue(
         writer: SwiftWriter,
         value: Value,
-        delimeter: String,
+        delimiter: String,
     ) {
         when (value) {
             is StringValue -> {
-                writer.write("\$S$delimeter", value.toString())
+                writer.write("\$S$delimiter", value.toString())
             }
 
             is IntegerValue -> {
-                writer.write("\$L$delimeter", value.toString())
+                writer.write("\$L$delimiter", value.toString())
             }
 
             is BooleanValue -> {
-                writer.write("\$L$delimeter", value.toString())
+                writer.write("\$L$delimiter", value.toString())
             }
 
             is EmptyValue -> {
-                writer.write("nil$delimeter")
+                writer.write("nil$delimiter")
             }
 
             is ArrayValue -> {
-                writer.openBlock("[", "]$delimeter") {
+                writer.openBlock("[", "]$delimiter") {
                     value.values.forEachIndexed { idx, item ->
                         writer.call {
                             generateValue(writer, item, if (idx < value.values.count() - 1) "," else "")
@@ -186,7 +190,7 @@ class EndpointTestGenerator(
                 if (value.value.isEmpty()) {
                     writer.writeInline("[:]")
                 } else {
-                    writer.openBlock("[", "]$delimeter") {
+                    writer.openBlock("[", "]$delimiter") {
                         value.value.map { it.key to it.value }.forEachIndexed { idx, (first, second) ->
                             writer.writeInline("\$S: ", first.name)
                             writer.call {

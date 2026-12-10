@@ -12,9 +12,7 @@ import software.amazon.smithy.protocoltests.traits.AppliesTo
 import software.amazon.smithy.protocoltests.traits.HttpMessageTestCase
 import software.amazon.smithy.protocoltests.traits.HttpRequestTestsTrait
 import software.amazon.smithy.protocoltests.traits.HttpResponseTestsTrait
-import software.amazon.smithy.swift.codegen.SwiftDependency
 import software.amazon.smithy.swift.codegen.model.toUpperCamelCase
-import software.amazon.smithy.swift.codegen.utils.SDKFileUtils
 import java.util.TreeSet
 import java.util.logging.Logger
 
@@ -60,8 +58,8 @@ class HttpProtocolTestGenerator(
                 .orEmpty()
         val requestTestCases = filterProtocolTestCases(filterProtocolTestCasesByTags(tempTestCases))
         if (requestTestCases.isNotEmpty()) {
-            val testClassName = "${operation.toUpperCamelCase()}RequestTest"
-            ctx.useTestSuiteWriter(testClassName) { writer ->
+            val suiteName = "${operation.toUpperCamelCase()}RequestTest"
+            ctx.useTestSuiteWriter(suiteName) { writer ->
                 LOGGER.fine("Generating request protocol test cases for ${operation.id}")
                 requestTestBuilder
                     .ctx(ctx)
@@ -74,7 +72,7 @@ class HttpProtocolTestGenerator(
                     .httpProtocolCustomizable(httpProtocolCustomizable)
                     .httpBindingResolver(httpBindingResolver)
                     .build()
-                    .renderTestClass(testClassName)
+                    .renderTestSuite(suiteName)
             }
         }
         return requestTestCases.count()
@@ -90,14 +88,9 @@ class HttpProtocolTestGenerator(
                 .orEmpty()
         val responseTestCases = filterProtocolTestCases(filterProtocolTestCasesByTags(tempResponseTests))
         if (responseTestCases.isNotEmpty()) {
-            val testClassName = "${operation.id.name.capitalize()}ResponseTest"
-            val filename = SDKFileUtils(ctx.settings).testsDirFilePath(testClassName)
-            ctx.delegator.useTestFileWriter(filename, ctx.settings.moduleName) { writer ->
+            val suiteName = "${operation.id.name.capitalize()}ResponseTest"
+            ctx.useTestSuiteWriter(suiteName) { writer ->
                 LOGGER.fine("Generating response protocol test cases for ${operation.id}")
-                writer.addImport(SwiftDependency.CLIENT_RUNTIME.target)
-                writer.addImport(ctx.settings.moduleName, true)
-                writer.addImport(SwiftDependency.SMITHY_TEST_UTIL.target)
-                writer.addImport(SwiftDependency.XCTest.target)
                 responseTestBuilder
                     .ctx(ctx)
                     .writer(writer)
@@ -109,7 +102,7 @@ class HttpProtocolTestGenerator(
                     .httpProtocolCustomizable(httpProtocolCustomizable)
                     .httpBindingResolver(httpBindingResolver)
                     .build()
-                    .renderTestClass(testClassName)
+                    .renderTestSuite(suiteName)
             }
         }
         return responseTestCases.count()
@@ -130,16 +123,11 @@ class HttpProtocolTestGenerator(
             numTestCases += testCases.count()
             if (testCases.isNotEmpty()) {
                 // multiple error (tests) may be associated with a single operation,
-                // use the operation name + error name as the class name
+                // use the operation name + error name as the suite name
                 val opName = operation.id.name.capitalize()
-                val testClassName = "${opName}${error.toUpperCamelCase()}Test"
-                val filename = SDKFileUtils(ctx.settings).testsDirFilePath("${opName}ErrorTest")
-                ctx.delegator.useTestFileWriter(filename, ctx.settings.moduleName) { writer ->
+                val suiteName = "${opName}${error.toUpperCamelCase()}Test"
+                ctx.useTestSuiteWriter("${opName}ErrorTest") { writer ->
                     LOGGER.fine("Generating error protocol test cases for ${operation.id}")
-                    writer.addImport(SwiftDependency.CLIENT_RUNTIME.target)
-                    writer.addImport(ctx.settings.moduleName, true)
-                    writer.addImport(SwiftDependency.SMITHY_TEST_UTIL.target)
-                    writer.addImport(SwiftDependency.XCTest.target)
                     errorTestBuilder
                         .error(error)
                         .ctx(ctx)
@@ -152,7 +140,7 @@ class HttpProtocolTestGenerator(
                         .httpProtocolCustomizable(httpProtocolCustomizable)
                         .httpBindingResolver(httpBindingResolver)
                         .build()
-                        .renderTestClass(testClassName)
+                        .renderTestSuite(suiteName)
                 }
             }
         }

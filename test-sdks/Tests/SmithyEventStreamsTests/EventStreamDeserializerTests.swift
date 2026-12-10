@@ -13,7 +13,7 @@ import SmithyEventStreams
 import struct SmithyEventStreamsAPI.Header
 import struct SmithyEventStreamsAPI.Message
 @_spi(SchemaBasedSerde)
-import SmithyAWSJSON
+@testable import SmithyAWSJSON
 import class SmithyHTTPAPI.HTTPResponse
 import class SmithyStreams.BufferedStream
 @_spi(SchemaBasedSerde)
@@ -94,7 +94,7 @@ final class EventStreamDeserializerTests: XCTestCase {
             statusCode: .ok
         )
         let subject = EventStreamDeserializer(
-            codec: SmithyAWSJSON.HTTPClientProtocol(version: .v1_0).codec,
+            codec: SmithyAWSJSON.HTTPClientProtocol(version: .v1_0).jsonCodec,
             response: response
         )
 

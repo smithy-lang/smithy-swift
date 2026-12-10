@@ -34,21 +34,9 @@ abstract class HttpProtocolUnitTestGenerator<T : HttpMessageTestCase>
         protected val serviceName: String = builder.serviceName!!
 
         /**
-         * The XCTest base class that the generated test class inherits from, which provides test helpers.
-         *
-         * Used only when [testSuiteProtocolSymbol] is `null`.
-         */
-        open val baseTestClassSymbol: Symbol? = null
-
-        /**
          * The protocol that the generated Swift Testing suite conforms to, which provides test helpers.
-         *
-         * If `null`, an XCTest class that inherits from [baseTestClassSymbol] is rendered instead.
          */
-        open val testSuiteProtocolSymbol: Symbol? = null
-
-        private val usesSwiftTesting: Boolean
-            get() = testSuiteProtocolSymbol != null
+        abstract val testSuiteProtocolSymbol: Symbol
 
         /**
          * True if any test in this suite is a serde benchmark.
@@ -57,18 +45,10 @@ abstract class HttpProtocolUnitTestGenerator<T : HttpMessageTestCase>
             get() = testCases.any { it.isSerdeBenchmarkTest }
 
         /**
-         * Render a Swift Testing suite, or an XCTest class, and unit tests for the specified [testCases]
+         * Render a Swift Testing suite and unit tests for the specified [testCases]
          */
-        fun renderTestClass(testClassName: String) {
+        fun renderTestSuite(suiteName: String) {
             writer.write("")
-            val testSuiteProtocolSymbol = testSuiteProtocolSymbol
-            if (testSuiteProtocolSymbol == null) {
-                writer.openBlock("class \$L: \$N {", "}", testClassName, baseTestClassSymbol!!) {
-                    testCases.forEach { renderTestFunction(it) }
-                    renderSuiteHelpers()
-                }
-                return
-            }
             // Serde benchmarks measure performance, so the other tests in the suite should not run alongside them.
             // `.serialized` only applies within this suite; `SerdeBenchmarker` keeps benchmarks in different
             // suites from running at the same time.
@@ -77,7 +57,7 @@ abstract class HttpProtocolUnitTestGenerator<T : HttpMessageTestCase>
             writer.openBlock(
                 "struct \$L: \$N {",
                 "}",
-                testClassName,
+                suiteName,
                 testSuiteProtocolSymbol,
             ) {
                 testCases.forEach { renderTestFunction(it) }
@@ -98,8 +78,8 @@ abstract class HttpProtocolUnitTestGenerator<T : HttpMessageTestCase>
             test.documentation.ifPresent {
                 writer.writeDocs(it)
             }
-            if (usesSwiftTesting) writer.write("@Test")
-            writer.openBlock("func test_${test.id}() async throws {", "}") {
+            writer.write("@Test")
+            writer.openBlock("func \$L() async throws {", "}", testFunctionName(test.id)) {
                 renderTestBody(test)
             }
         }

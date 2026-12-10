@@ -11,8 +11,6 @@ import protocol Smithy.RequestMessageSerializer
 import SmithyHTTPAPI
 
 public struct StringBodyMiddleware<OperationStackInput, OperationStackOutput> {
-    public let id: Swift.String = "\(OperationStackInput.self)StringBodyMiddleware"
-
     let keyPath: KeyPath<OperationStackInput, String?>
 
     public init(keyPath: KeyPath<OperationStackInput, String?>) {

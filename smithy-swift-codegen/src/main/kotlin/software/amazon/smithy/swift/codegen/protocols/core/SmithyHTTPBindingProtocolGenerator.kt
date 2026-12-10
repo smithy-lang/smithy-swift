@@ -17,10 +17,10 @@ import software.amazon.smithy.swift.codegen.integration.HttpProtocolUnitTestResp
 import software.amazon.smithy.swift.codegen.integration.ProtocolGenerator
 import software.amazon.smithy.swift.codegen.integration.SmithyHttpProtocolClientGeneratorFactory
 import software.amazon.smithy.swift.codegen.integration.middlewares.OperationEndpointResolverMiddleware
+import software.amazon.smithy.swift.codegen.integration.useTestSuiteWriter
 import software.amazon.smithy.swift.codegen.middleware.MiddlewareRenderable
 import software.amazon.smithy.swift.codegen.model.endpointParameters
 import software.amazon.smithy.swift.codegen.model.getTrait
-import software.amazon.smithy.swift.codegen.utils.SDKFileUtils
 
 abstract class SmithyHTTPBindingProtocolGenerator(
     customizations: HTTPProtocolCustomizable,
@@ -70,9 +70,8 @@ abstract class SmithyHTTPBindingProtocolGenerator(
                 return 0
             }
 
-            val filename = SDKFileUtils(ctx.settings).testsDirFilePath("EndpointResolverTest")
-            ctx.delegator.useFileWriter(filename) { swiftWriter ->
-                testCount = +EndpointTestGenerator(testsTrait, ctx.service.endpointParameters(), ctx).render(swiftWriter)
+            ctx.useTestSuiteWriter("EndpointResolverTest") { swiftWriter ->
+                testCount = EndpointTestGenerator(testsTrait, ctx.service.endpointParameters(), ctx).render(swiftWriter)
             }
         }
 

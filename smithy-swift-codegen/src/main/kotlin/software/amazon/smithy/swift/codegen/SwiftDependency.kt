@@ -34,15 +34,6 @@ class SwiftDependency(
                 "",
                 "",
             )
-        val XCTest =
-            SwiftDependency(
-                "XCTest",
-                null,
-                "",
-                "",
-                "",
-                "",
-            )
         val SWIFT_TESTING =
             SwiftDependency(
                 "Testing",
@@ -73,6 +64,8 @@ class SwiftDependency(
         val SMITHY_WAITERS_API = smithySwiftDependency("SmithyWaitersAPI")
         val SMITHY_RESTJSON1 = smithySwiftDependency("SmithyRestJSON1")
         val SMITHY_AWSJSON = smithySwiftDependency("SmithyAWSJSON")
+        val SMITHY_AWS_QUERY = smithySwiftDependency("SmithyAWSQuery")
+        val SMITHY_EC2_QUERY = smithySwiftDependency("SmithyEC2Query")
         val SMITHY_RPCV2CBOR = smithySwiftDependency("SmithyRPCv2CBOR")
 
         fun smithySwiftDependency(name: String): SwiftDependency =

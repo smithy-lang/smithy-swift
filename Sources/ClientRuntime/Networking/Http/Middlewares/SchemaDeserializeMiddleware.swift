@@ -6,12 +6,6 @@
 //
 
 import struct Foundation.Data
-import struct Foundation.Date
-import class Foundation.DateFormatter
-import struct Foundation.Locale
-import struct Foundation.TimeInterval
-import struct Foundation.TimeZone
-import struct Foundation.UUID
 import class Smithy.Context
 import protocol Smithy.ResponseMessageDeserializer
 import SmithyHTTPAPI
@@ -30,7 +24,6 @@ public struct SchemaDeserializeMiddleware<
     Output: DeserializableStruct,
     ClientProtocol: SmithySerialization.ClientProtocol
 > {
-    public var id: String = "Deserialize"
     let operation: Operation<Input, Output>
     let clientProtocol: ClientProtocol
 
@@ -44,11 +37,6 @@ extension SchemaDeserializeMiddleware: ResponseMessageDeserializer {
 
     public func deserialize(response: ClientProtocol.ResponseType, attributes: Context) async throws -> Output {
         if let response = response as? HTTPResponse {
-            if let responseDateString = response.headers.value(for: "Date") {
-                let estimatedSkew = getEstimatedSkew(now: Date(), responseDateString: responseDateString)
-                attributes.estimatedSkew = estimatedSkew
-            }
-
             // if the response is an error and the response body is a stream, we need to cache the stream so
             // that it can be read again.
             //
