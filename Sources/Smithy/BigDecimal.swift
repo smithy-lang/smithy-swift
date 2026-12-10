@@ -128,14 +128,4 @@ public struct BigDecimal: Hashable, CustomStringConvertible, Sendable {
     }
 
     public var description: String { "\(mantissa)e\(exponent)" }
-
-    /// Structural equality: same exponent and same mantissa.
-    public static func == (lhs: BigDecimal, rhs: BigDecimal) -> Bool {
-        lhs.exponent == rhs.exponent && lhs.mantissa == rhs.mantissa
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(mantissa)
-        hasher.combine(exponent)
-    }
 }

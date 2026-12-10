@@ -19,6 +19,8 @@ public struct BigInteger: Hashable, CustomStringConvertible, Sendable {
     let isNegative: Bool
 
     /// The base-10 digits of the magnitude, without leading zeros.  Zero is `"0"`.
+    ///
+    /// Every value is stored in this one form, so the synthesized `==` and `hash(into:)` compare numerically.
     let digits: String
 
     /// Creates a value from digits that are already in canonical form.
@@ -47,14 +49,4 @@ public struct BigInteger: Hashable, CustomStringConvertible, Sendable {
     }
 
     public var description: String { isNegative ? "-" + digits : digits }
-
-    /// Numeric equality.
-    public static func == (lhs: BigInteger, rhs: BigInteger) -> Bool {
-        lhs.isNegative == rhs.isNegative && lhs.digits == rhs.digits
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(isNegative)
-        hasher.combine(digits)
-    }
 }
