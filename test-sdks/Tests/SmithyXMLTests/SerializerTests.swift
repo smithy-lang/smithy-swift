@@ -281,17 +281,54 @@ final class SerializerTests: XCTestCase {
         XCTAssertEqual(try serialize(value), "<XmlEmptyListsRequest><stringList></stringList></XmlEmptyListsRequest>")
     }
 
-    func test_list_itOmitsNullItemsOfSparseLists() throws {
-        let schema = structure("SparseRequest", [("values", [], list("SparseList", Prelude.stringSchema))])
+    func test_list_itWritesNullItemsOfSparseListsAsEmptyElements() throws {
+        let item = structure("Item", [("hi", [], Prelude.stringSchema)])
+        let renamed = list("RenamedSparseList", memberTraits: [trait(XMLNameTrait.self, "item")], Prelude.stringSchema)
+        let schema = structure("SparseListRequest", [
+            ("wrapped", [], list("SparseList", Prelude.stringSchema)),
+            ("renamed", [], renamed),
+            ("flat", [trait(XMLFlattenedTrait.self)], renamed),
+            ("structures", [], list("SparseStructureList", item)),
+        ])
         let value = TestStruct(schema) { schema, serializer in
-            let item = schema.members[0].target!.member
-            try serializer.writeSparseList(schema.members[0], ["a", nil, "b"]) { value, serializer in
-                try serializer.writeString(item, value)
+            for member in schema.members.prefix(3) {
+                let itemSchema = member.target!.member
+                try serializer.writeSparseList(member, ["a", nil, "b"]) { value, serializer in
+                    try serializer.writeString(itemSchema, value)
+                }
+            }
+            let structureSchema = schema.members[3].target!.member
+            try serializer.writeSparseList(schema.members[3], [nil, "c"]) { value, serializer in
+                try serializer.writeStruct(structureSchema, TestStruct(item) { schema, serializer in
+                    try serializer.writeString(schema.members[0], value)
+                })
             }
         }
 
-        XCTAssertEqual(try serialize(value),
-            "<SparseRequest><values><member>a</member><member>b</member></values></SparseRequest>")
+        XCTAssertEqual(try serialize(value), "<SparseListRequest>" +
+            "<wrapped><member>a</member><member></member><member>b</member></wrapped>" +
+            "<renamed><item>a</item><item></item><item>b</item></renamed>" +
+            "<flat>a</flat><flat></flat><flat>b</flat>" +
+            "<structures><member></member><member><hi>c</hi></member></structures>" +
+            "</SparseListRequest>")
+    }
+
+    func test_list_itWritesNullItemsOfNestedSparseListsAsEmptyElements() throws {
+        let inner = list("SparseInnerList", Prelude.stringSchema)
+        let schema = structure("NestedSparseListRequest", [("nested", [], list("SparseOuterList", inner))])
+        let value = TestStruct(schema) { schema, serializer in
+            let innerSchema = schema.members[0].target!.member
+            try serializer.writeSparseList(schema.members[0], [["a", nil], nil]) { value, serializer in
+                let itemSchema = innerSchema.target!.member
+                try serializer.writeSparseList(innerSchema, value) { value, serializer in
+                    try serializer.writeString(itemSchema, value)
+                }
+            }
+        }
+
+        XCTAssertEqual(try serialize(value), "<NestedSparseListRequest><nested>" +
+            "<member><member>a</member><member></member></member><member></member>" +
+            "</nested></NestedSparseListRequest>")
     }
 
     // MARK: - Maps
@@ -575,7 +612,11 @@ final class SerializerTests: XCTestCase {
         return String(decoding: try serializer.data ?? Data(), as: UTF8.self)
     }
 
-    /// Serializes a structure as an HTTP payload, the way HTTP bindings do: with the payload member's schema.
+    /// Serializes a structure as an HTTP payload, passing the payload member's schema so that the member's
+    /// `xmlName` & `xmlNamespace` apply to the root element.
+    ///
+    /// `HTTPPayloadSerializer` currently passes the member's target instead, so the restXml client protocol
+    /// will need to supply the payload member for these to apply.
     private func serializePayload(_ memberSchema: Schema, _ value: TestStruct) throws -> String {
         let serializer = try Serializer()
         try serializer.writeStruct(memberSchema, value)

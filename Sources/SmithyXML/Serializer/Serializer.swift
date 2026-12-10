@@ -41,8 +41,9 @@ import protocol SmithySerialization.ShapeSerializer
 ///   no wrapper: each entry is an element named for the structure member.  Entries are written in key order.
 /// - Timestamps are `date-time` unless the `timestampFormat` trait says otherwise, and blobs are base64-encoded.
 ///   Floats use `NaN`, `Infinity` & `-Infinity` for non-finite values.  Documents throw.
-/// - Nulls are omitted, except for a null value in a sparse map, which is written as an empty value element
-///   so that its entry still has a key & a value.
+/// - Nulls are omitted, except for a null item in a sparse list or a null value in a sparse map, which is
+///   written as an empty element so that the list keeps its items' positions & the entry still has a key &
+///   a value.
 /// - A string containing a character that XML 1.0 does not allow, such as a control character other than tab,
 ///   line feed or carriage return, throws, since no XML parser would accept the document.
 ///
@@ -267,10 +268,15 @@ public final class Serializer: ShapeSerializer {
     }
 
     public func writeNull(_ schema: Schema) throws {
-        // A null value in a sparse map is written as an empty value element, so its entry still has a
-        // key & a value.  Other nulls have no representation in XML, so nothing is written.
-        guard schema.containerType == .map else { return }
-        try writeValue(schema, bytes: [])
+        // A null item in a sparse list or value in a sparse map is written as an empty element, so the list
+        // keeps its items' positions & the entry still has a key & a value.  Other nulls have no
+        // representation in XML, so nothing is written.
+        switch schema.containerType {
+        case .list, .set, .map:
+            try writeValue(schema, bytes: [])
+        default:
+            return
+        }
     }
 
     public var data: Data? {
