@@ -5,31 +5,81 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 
-package import AwsCommonRuntimeKit
-
-/// An immutable, arbitrary-precision decimal.
+/// An immutable, arbitrary-precision decimal, with value `mantissa * 10^exponent`.
 ///
-/// Scale is preserved: `"1.50"` is not equal to `"1.5"`.
+/// Scale is preserved: `"1.50"` is mantissa 150 and exponent -2, and is not equal to `"1.5"`.
 ///
 /// Math operations are not supported. Use `toString()` to export the value to a library that does.
+///
+/// The mantissa has the same limit as a `BigInteger`, and the exponent is an `Int64`.
 ///
 /// `AwsCommonRuntimeKit` declares a type with the same name. A file that imports both modules must qualify
 /// the type, e.g. `Smithy.BigDecimal`.
 public final class BigDecimal: Hashable, CustomStringConvertible, Sendable {
-    package let crt: AwsCommonRuntimeKit.BigDecimal
 
-    package init(crt: AwsCommonRuntimeKit.BigDecimal) {
-        self.crt = crt
+    /// The significant digits and sign.  Trailing zeros are kept, since they make up the scale.
+    let mantissa: BigInteger
+
+    /// The power of ten that the mantissa is multiplied by.
+    let exponent: Int64
+
+    private init(mantissa: BigInteger, exponent: Int64) {
+        self.mantissa = mantissa
+        self.exponent = exponent
     }
 
     /// Parses a decimal number: an optional sign, digits, an optional fraction, and an optional exponent.
-    /// The grammar is `["-" / "+"] [0-9]+ ["." [0-9]+] ["e" ["-" / "+"] [0-9]+]`. Whitespace is not accepted.
+    /// The grammar is `["-" / "+"] [0-9]+ ["." [0-9]+] [("e" / "E") ["-" / "+"] [0-9]+]`. Whitespace is not
+    /// accepted.  Throws if the input is malformed, if the exponent does not fit in an `Int64`, or if the mantissa
+    /// is out of range.
     public convenience init(_ string: String) throws {
-        do {
-            self.init(crt: try AwsCommonRuntimeKit.BigDecimal(string))
-        } catch {
-            throw ClientError.invalidValue("Invalid BigDecimal \"\(string)\": \(error)")
+        func invalid(_ reason: String) -> Error {
+            ClientError.invalidValue("Invalid BigDecimal \"\(string)\": \(reason)")
         }
+        var scanner = BigNumberText.Scanner(string)
+        let isNegative = scanner.takeSign()
+        let whole = scanner.takeDigits()
+        guard !whole.isEmpty else { throw invalid("not a decimal number") }
+
+        var fraction = ArraySlice<UInt8>()
+        if scanner.take(UInt8(ascii: ".")) {
+            fraction = scanner.takeDigits()
+            guard !fraction.isEmpty else { throw invalid("not a decimal number") }
+        }
+
+        var exponent: Int64 = 0
+        if scanner.take(UInt8(ascii: "e")) || scanner.take(UInt8(ascii: "E")) {
+            let isExponentNegative = scanner.takeSign()
+            let exponentDigits = scanner.takeDigits()
+            guard !exponentDigits.isEmpty, scanner.isAtEnd else { throw invalid("not a decimal number") }
+            var magnitude: UInt64 = 0
+            for digit in exponentDigits {
+                let (shifted, shiftOverflow) = magnitude.multipliedReportingOverflow(by: 10)
+                let (sum, sumOverflow) = shifted.addingReportingOverflow(UInt64(digit - UInt8(ascii: "0")))
+                guard !shiftOverflow, !sumOverflow else { throw invalid("the exponent does not fit in an Int64") }
+                magnitude = sum
+            }
+            if isExponentNegative, magnitude == UInt64(Int64.max) + 1 {
+                exponent = .min
+            } else if magnitude > UInt64(Int64.max) {
+                throw invalid("the exponent does not fit in an Int64")
+            } else {
+                exponent = isExponentNegative ? -Int64(magnitude) : Int64(magnitude)
+            }
+        } else if !scanner.isAtEnd {
+            throw invalid("not a decimal number")
+        }
+
+        // The digits after the decimal point are moved into the mantissa, so the exponent goes down by as many.
+        guard exponent >= Int64.min + Int64(fraction.count) else {
+            throw invalid("the exponent does not fit in an Int64")
+        }
+        exponent -= Int64(fraction.count)
+
+        guard let digits = BigNumberText.canonicalDigits(whole: whole, fraction: fraction) else {
+            throw invalid("the mantissa is not below 2^16384")
+        }
+        self.init(mantissa: BigInteger(isNegative: isNegative, canonicalDigits: digits), exponent: exponent)
     }
 
     /// Creates the decimal that is written the way `value` prints, e.g. `5.0` as `5` and `0.1` as `0.1`.
@@ -65,33 +115,27 @@ public final class BigDecimal: Hashable, CustomStringConvertible, Sendable {
 
     /// The sign, significant digits and exponent of this value, with trailing zeros moved into the exponent.
     private func parts() -> (isNegative: Bool, digits: String, exponent: Int64)? {
-        guard let text = try? toString() else { return nil }
-        let pieces = text.split(separator: "e", maxSplits: 1)
-        guard pieces.count == 2, let exponent = Int64(pieces[1]) else { return nil }
-        let isNegative = pieces[0].hasPrefix("-")
-        let digits = pieces[0].drop { $0 == "-" || $0 == "+" }
-        guard let lastNonZero = digits.lastIndex(where: { $0 != "0" }) else { return (false, "0", 0) }
+        let digits = mantissa.digits.utf8
+        guard let lastNonZero = digits.lastIndex(where: { $0 != UInt8(ascii: "0") }) else { return (false, "0", 0) }
         let trailingZeros = Int64(digits.distance(from: lastNonZero, to: digits.endIndex) - 1)
         guard exponent <= Int64.max - trailingZeros else { return nil }
-        return (isNegative, String(digits[...lastNonZero]), exponent + trailingZeros)
+        return (mantissa.isNegative, String(mantissa.digits[...lastNonZero]), exponent + trailingZeros)
     }
 
-    /// The base-10 representation.
+    /// The representation `<mantissa>e<exponent>`, for example `"12345e-2"`.
     public func toString() throws -> String {
-        do {
-            return try crt.toString()
-        } catch {
-            throw ClientError.invalidValue("Could not convert BigDecimal to string: \(error)")
-        }
+        description
     }
 
-    public var description: String { crt.description }
+    public var description: String { "\(mantissa)e\(exponent)" }
 
+    /// Structural equality: same exponent and same mantissa.
     public static func == (lhs: BigDecimal, rhs: BigDecimal) -> Bool {
-        lhs.crt == rhs.crt
+        lhs.exponent == rhs.exponent && lhs.mantissa == rhs.mantissa
     }
 
     public func hash(into hasher: inout Hasher) {
-        hasher.combine(crt.description)
+        hasher.combine(mantissa)
+        hasher.combine(exponent)
     }
 }

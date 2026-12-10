@@ -176,7 +176,7 @@ public class Deserializer: ShapeDeserializer {
         try nullCheck()
         // Accepts an int, a uint, or a bignum (tag 2 or 3).  The decoder is left unmoved on failure.
         do {
-            return BigInteger(crt: try decoder.popNextBigInteger())
+            return try BigInteger(crt: try decoder.popNextBigInteger())
         } catch {
             throw CBORDecoderError("member \(schema.id) expected an integer or bignum: \(error)")
         }
@@ -198,7 +198,7 @@ public class Deserializer: ShapeDeserializer {
         do {
             switch next {
             case .bigDecimal(let value):
-                return BigDecimal(crt: value)
+                return try BigDecimal(crt: value)
             case .bigInteger(let value):
                 return try BigDecimal(value.toString())
             case .int(let value):
