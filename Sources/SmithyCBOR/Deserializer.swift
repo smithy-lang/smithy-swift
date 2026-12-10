@@ -9,8 +9,8 @@ import class AwsCommonRuntimeKit.CBORDecoder
 import enum AwsCommonRuntimeKit.CBORType
 import struct Foundation.Data
 import struct Foundation.Date
-import class Smithy.BigDecimal
-import class Smithy.BigInteger
+import struct Smithy.BigDecimal
+import struct Smithy.BigInteger
 @_spi(SchemaBasedSerde)
 import class Smithy.Schema
 import protocol Smithy.SmithyDocument

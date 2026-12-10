@@ -13,7 +13,7 @@
 ///
 /// `AwsCommonRuntimeKit` declares a type with the same name. A file that imports both modules must qualify
 /// the type, e.g. `Smithy.BigInteger`.
-public final class BigInteger: Hashable, CustomStringConvertible, Sendable {
+public struct BigInteger: Hashable, CustomStringConvertible, Sendable {
 
     /// Whether the value is below zero.  Zero is never negative.
     let isNegative: Bool
@@ -28,7 +28,7 @@ public final class BigInteger: Hashable, CustomStringConvertible, Sendable {
     }
 
     /// Parses a base-10 integer. The grammar is `["-" / "+"] [0-9]+`. Whitespace is not accepted.
-    public convenience init(_ string: String) throws {
+    public init(_ string: String) throws {
         var scanner = BigNumberText.Scanner(string)
         let isNegative = scanner.takeSign()
         let digits = scanner.takeDigits()

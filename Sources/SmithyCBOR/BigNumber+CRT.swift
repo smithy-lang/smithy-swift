@@ -13,7 +13,7 @@ import Smithy
 
 extension Smithy.BigInteger {
 
-    convenience init(crt: AwsCommonRuntimeKit.BigInteger) throws {
+    init(crt: AwsCommonRuntimeKit.BigInteger) throws {
         try self.init(crt.toString())
     }
 
@@ -24,7 +24,7 @@ extension Smithy.BigInteger {
 
 extension Smithy.BigDecimal {
 
-    convenience init(crt: AwsCommonRuntimeKit.BigDecimal) throws {
+    init(crt: AwsCommonRuntimeKit.BigDecimal) throws {
         try self.init(crt.toString())
     }
 

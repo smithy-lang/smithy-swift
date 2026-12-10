@@ -15,7 +15,7 @@
 ///
 /// `AwsCommonRuntimeKit` declares a type with the same name. A file that imports both modules must qualify
 /// the type, e.g. `Smithy.BigDecimal`.
-public final class BigDecimal: Hashable, CustomStringConvertible, Sendable {
+public struct BigDecimal: Hashable, CustomStringConvertible, Sendable {
 
     /// The significant digits and sign.  Trailing zeros are kept, since they make up the scale.
     let mantissa: BigInteger
@@ -32,7 +32,7 @@ public final class BigDecimal: Hashable, CustomStringConvertible, Sendable {
     /// The grammar is `["-" / "+"] [0-9]+ ["." [0-9]+] [("e" / "E") ["-" / "+"] [0-9]+]`. Whitespace is not
     /// accepted.  Throws if the input is malformed, if the exponent does not fit in an `Int64`, or if the mantissa
     /// is out of range.
-    public convenience init(_ string: String) throws {
+    public init(_ string: String) throws {
         func invalid(_ reason: String) -> Error {
             ClientError.invalidValue("Invalid BigDecimal \"\(string)\": \(reason)")
         }
@@ -84,7 +84,7 @@ public final class BigDecimal: Hashable, CustomStringConvertible, Sendable {
 
     /// Creates the decimal that is written the way `value` prints, e.g. `5.0` as `5` and `0.1` as `0.1`.
     /// Throws if `value` is not finite.
-    package convenience init(double value: Double) throws {
+    package init(double value: Double) throws {
         guard value.isFinite else {
             throw ClientError.invalidValue("\(value) is not a finite number")
         }
