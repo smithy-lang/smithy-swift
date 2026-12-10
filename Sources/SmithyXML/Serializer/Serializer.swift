@@ -40,7 +40,11 @@ import protocol SmithySerialization.ShapeSerializer
 ///   element, named by the `xmlName` of the map's key & value members, else `key` & `value`.  A flattened map has
 ///   no wrapper: each entry is an element named for the structure member.  Entries are written in key order.
 /// - Timestamps are `date-time` unless the `timestampFormat` trait says otherwise, and blobs are base64-encoded.
-///   Floats use `NaN`, `Infinity` & `-Infinity` for non-finite values.  Nulls are omitted, and documents throw.
+///   Floats use `NaN`, `Infinity` & `-Infinity` for non-finite values.  Documents throw.
+/// - Nulls are omitted, except for a null value in a sparse map, which is written as an empty value element
+///   so that its entry still has a key & a value.
+/// - A string containing a character that XML 1.0 does not allow, such as a control character other than tab,
+///   line feed or carriage return, throws, since no XML parser would accept the document.
 ///
 /// XML is written as UTF-8 bytes directly into a buffer, with no XML declaration.
 @_spi(SchemaBasedSerde)
@@ -80,8 +84,9 @@ public final class Serializer: ShapeSerializer {
     /// Creates a new XML serializer.
     /// - Parameter defaultNamespace: The namespace for the root element if it has no `xmlNamespace` of its own.
     ///   For `restXml`, this is the service's `xmlNamespace`, if it has one.
-    public init(defaultNamespace: XMLNamespaceTrait? = nil) {
-        self.defaultNamespace = Self.namespaceDeclaration(defaultNamespace)
+    /// - Throws: A `SerializerError` if the namespace contains a character that XML does not allow.
+    public init(defaultNamespace: XMLNamespaceTrait? = nil) throws {
+        self.defaultNamespace = try Self.namespaceDeclaration(defaultNamespace)
         self._data = [UInt8]()
         self._data.reserveCapacity(4096)
     }
@@ -190,7 +195,7 @@ public final class Serializer: ShapeSerializer {
 
             writeStartTag(name: mapKey.name, namespace: mapKey.namespace)
             _data.append(Self.greaterThan)
-            Self.appendEscaped(key, isAttribute: false, to: &_data)
+            try Self.appendEscaped(key, isAttribute: false, to: &_data)
             writeEndTag(mapKey.name)
 
             itemName = mapValue.name
@@ -262,7 +267,10 @@ public final class Serializer: ShapeSerializer {
     }
 
     public func writeNull(_ schema: Schema) throws {
-        // Null has no representation in XML, so nothing is written.
+        // A null value in a sparse map is written as an empty value element, so its entry still has a
+        // key & a value.  Other nulls have no representation in XML, so nothing is written.
+        guard schema.containerType == .map else { return }
+        try writeValue(schema, bytes: [])
     }
 
     public var data: Data? {
@@ -293,7 +301,7 @@ public final class Serializer: ShapeSerializer {
     /// Writes a simple value, which must be escaped, as an element or attribute.
     private func writeValue(_ schema: Schema, string: String) throws {
         try writeValue(schema) { isAttribute in
-            Self.appendEscaped(string, isAttribute: isAttribute, to: &_data)
+            try Self.appendEscaped(string, isAttribute: isAttribute, to: &_data)
         }
     }
 
@@ -305,7 +313,7 @@ public final class Serializer: ShapeSerializer {
     /// Writes a simple value as an attribute when writing attributes, else as an element.
     ///
     /// `writeContent` writes the value, escaped for an attribute if its parameter is `true`.
-    private func writeValue(_ schema: Schema, _ writeContent: (Bool) -> Void) throws {
+    private func writeValue(_ schema: Schema, _ writeContent: (Bool) throws -> Void) throws {
         if isWritingAttributes {
             // Only attribute members of the structure are written while writing attributes.
             guard try isAttributeMember(schema) else { return }
@@ -314,14 +322,14 @@ public final class Serializer: ShapeSerializer {
             _data.append(contentsOf: member.name)
             _data.append(Self.equals)
             _data.append(Self.doubleQuote)
-            writeContent(true)
+            try writeContent(true)
             _data.append(Self.doubleQuote)
         } else {
             // Attribute members were already written to the structure's start tag.
             guard try !isAttributeMember(schema) else { return }
             let name = try writeStartTag(schema)
             _data.append(Self.greaterThan)
-            writeContent(false)
+            try writeContent(false)
             writeEndTag(name)
         }
     }
@@ -381,23 +389,23 @@ public final class Serializer: ShapeSerializer {
 
     /// Returns the namespace declaration for the passed `xmlNamespace`, with a leading space,
     /// i.e. ` xmlns:prefix="uri"`, or empty if there is none.
-    static func namespaceDeclaration(_ namespace: XMLNamespaceTrait?) -> [UInt8] {
+    static func namespaceDeclaration(_ namespace: XMLNamespaceTrait?) throws -> [UInt8] {
         guard let namespace else { return [] }
         var bytes = Array(" xmlns".utf8)
         if let prefix = namespace.prefix {
             bytes.append(UInt8(ascii: ":"))
-            appendEscaped(prefix, isAttribute: true, to: &bytes)
+            try appendEscaped(prefix, isAttribute: true, to: &bytes)
         }
         bytes.append(contentsOf: "=\"".utf8)
-        appendEscaped(namespace.uri, isAttribute: true, to: &bytes)
+        try appendEscaped(namespace.uri, isAttribute: true, to: &bytes)
         bytes.append(doubleQuote)
         return bytes
     }
 
     /// Returns the passed string as UTF-8 bytes, escaped for XML.
-    static func escaped(_ string: String, isAttribute: Bool) -> [UInt8] {
+    static func escaped(_ string: String, isAttribute: Bool) throws -> [UInt8] {
         var bytes = [UInt8]()
-        appendEscaped(string, isAttribute: isAttribute, to: &bytes)
+        try appendEscaped(string, isAttribute: isAttribute, to: &bytes)
         return bytes
     }
 
@@ -408,7 +416,11 @@ public final class Serializer: ShapeSerializer {
     /// that XML line-end normalization doesn't remove them.  In attribute values, `"` is also escaped, and
     /// tabs & line feeds are written as character references so attribute-value normalization doesn't
     /// replace them with spaces.
-    static func appendEscaped(_ string: String, isAttribute: Bool, to buffer: inout [UInt8]) {
+    ///
+    /// Throws a `SerializerError` if the string contains a character that XML 1.0 does not allow
+    /// (https://www.w3.org/TR/xml/#charsets), i.e. a control character other than tab, line feed or
+    /// carriage return, U+FFFE or U+FFFF.  These can't be written even as character references.
+    static func appendEscaped(_ string: String, isAttribute: Bool, to buffer: inout [UInt8]) throws {
         let utf8 = string.utf8
         var copyStart = utf8.startIndex
         for index in utf8.indices {
@@ -421,6 +433,15 @@ public final class Serializer: ShapeSerializer {
             case UInt8(ascii: "\"") where isAttribute: replacement = "&quot;"
             case UInt8(ascii: "\n") where isAttribute: replacement = "&#xA;"
             case UInt8(ascii: "\t") where isAttribute: replacement = "&#x9;"
+            case 0x00...0x08, 0x0B, 0x0C, 0x0E...0x1F:
+                throw SerializerError("String contains a control character that XML does not allow")
+            case 0xEF:
+                // U+FFFE & U+FFFF are encoded in UTF-8 as EF BF BE & EF BF BF.
+                let rest = utf8[utf8.index(after: index)...].prefix(2)
+                if rest.elementsEqual([0xBF, 0xBE]) || rest.elementsEqual([0xBF, 0xBF]) {
+                    throw SerializerError("String contains a noncharacter that XML does not allow")
+                }
+                continue
             default: continue
             }
             buffer.append(contentsOf: utf8[copyStart..<index])

@@ -40,8 +40,8 @@ final class XMLNameExtension: SchemaExtension {
 
     init(schema: Schema) throws {
         let name = schema.getTrait(XMLNameTrait.self)?.name ?? schema.id.member ?? schema.id.name
-        self.name = Serializer.escaped(name, isAttribute: true)
-        self.namespace = Serializer.namespaceDeclaration(schema.getTrait(XMLNamespaceTrait.self))
+        self.name = try Serializer.escaped(name, isAttribute: true)
+        self.namespace = try Serializer.namespaceDeclaration(schema.getTrait(XMLNamespaceTrait.self))
         self.isAttribute = schema.hasTrait(XMLAttributeTrait.self)
     }
 }
@@ -67,9 +67,9 @@ final class XMLRootNameExtension: SchemaExtension {
         let name = schema.getTrait(XMLNameTrait.self)?.name
             ?? shape.getTrait(XMLNameTrait.self)?.name
             ?? shape.id.name
-        self.name = Serializer.escaped(name, isAttribute: true)
+        self.name = try Serializer.escaped(name, isAttribute: true)
         let namespace = schema.getTrait(XMLNamespaceTrait.self) ?? shape.getTrait(XMLNamespaceTrait.self)
-        self.namespace = namespace.map { Serializer.namespaceDeclaration($0) }
+        self.namespace = try namespace.map { try Serializer.namespaceDeclaration($0) }
     }
 }
 

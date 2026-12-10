@@ -106,6 +106,41 @@ final class SerializerTests: XCTestCase {
             "<EscapesRequest><value>&lt;a&gt; &amp; \"b\" 'c'&#xD;\n\t世界</value></EscapesRequest>")
     }
 
+    func test_strings_itThrowsOnCharactersXMLDoesNotAllow() {
+        let schema = structure("InvalidRequest", [
+            ("attr", [trait(XMLAttributeTrait.self)], Prelude.stringSchema),
+            ("value", [], Prelude.stringSchema),
+            ("myMap", [], map("StringMap")),
+        ])
+        for invalid in ["\u{0}", "a\u{1}b", "\u{8}", "\u{B}", "\u{C}", "\u{E}", "\u{1F}", "a\u{FFFE}", "\u{FFFF}b"] {
+            let element = TestStruct(schema) { schema, serializer in
+                try serializer.writeString(schema.members[1], invalid)
+            }
+            let attribute = TestStruct(schema) { schema, serializer in
+                try serializer.writeString(schema.members[0], invalid)
+            }
+            let mapKey = TestStruct(schema) { schema, serializer in
+                try writeStringMap(serializer, schema.members[2], [invalid: "v"])
+            }
+
+            XCTAssertThrowsError(try serialize(element), "element: \(invalid.unicodeScalars.map(\.value))")
+            XCTAssertThrowsError(try serialize(attribute), "attribute: \(invalid.unicodeScalars.map(\.value))")
+            XCTAssertThrowsError(try serialize(mapKey), "map key: \(invalid.unicodeScalars.map(\.value))")
+        }
+    }
+
+    func test_strings_itWritesAllowedCharactersNearTheDisallowedOnes() throws {
+        // U+FFFD, U+F000 & U+EFFF share UTF-8 lead bytes with the disallowed U+FFFE & U+FFFF,
+        // and U+7F & U+85 are control characters that XML 1.0 allows.
+        let allowed = " \u{7F}\u{85}\u{EFFF}\u{F000}\u{FFFD}\u{10000}"
+        let schema = structure("AllowedRequest", [("value", [], Prelude.stringSchema)])
+        let value = TestStruct(schema) { schema, serializer in
+            try serializer.writeString(schema.members[0], allowed)
+        }
+
+        XCTAssertEqual(try serialize(value), "<AllowedRequest><value>\(allowed)</value></AllowedRequest>")
+    }
+
     func test_strings_itWritesEmptyStrings() throws {
         let schema = structure("XmlEmptyStringsRequest", [("emptyString", [], Prelude.stringSchema)])
         let value = TestStruct(schema) { schema, serializer in
@@ -345,6 +380,27 @@ final class SerializerTests: XCTestCase {
             "<MapRequest><myMap><entry><key>a&amp;&lt;b&gt;</key><value>c</value></entry></myMap></MapRequest>")
     }
 
+    func test_map_itWritesNullValuesOfSparseMapsAsEmptyValueElements() throws {
+        let renamed = map("RenamedSparseMap", valueTraits: [trait(XMLNameTrait.self, "V")])
+        let schema = structure("SparseMapRequest", [
+            ("wrapped", [], map("SparseMap")),
+            ("flat", [trait(XMLFlattenedTrait.self)], renamed),
+        ])
+        let value = TestStruct(schema) { schema, serializer in
+            for member in schema.members {
+                let valueSchema = member.target!.value
+                try serializer.writeSparseMap(member, ["a": nil, "b": "B"]) { value, serializer in
+                    try serializer.writeString(valueSchema, value)
+                }
+            }
+        }
+
+        XCTAssertEqual(try serialize(value), "<SparseMapRequest>" +
+            "<wrapped><entry><key>a</key><value></value></entry><entry><key>b</key><value>B</value></entry></wrapped>" +
+            "<flat><key>a</key><V></V></flat><flat><key>b</key><V>B</V></flat>" +
+            "</SparseMapRequest>")
+    }
+
     // MARK: - Attributes
 
     func test_attributes_itWritesAttributesInTheStartTagRegardlessOfMemberOrder() throws {
@@ -433,6 +489,12 @@ final class SerializerTests: XCTestCase {
             #"<NamespacedRequest xmlns="http://foo.com"></NamespacedRequest>"#)
     }
 
+    func test_namespaces_itThrowsOnADefaultNamespaceXMLDoesNotAllow() throws {
+        let invalid = try XMLNamespaceTrait(node: ["uri": "http://foo.com/\u{1}"])
+
+        XCTAssertThrowsError(try Serializer(defaultNamespace: invalid))
+    }
+
     // MARK: - HTTP payloads
 
     func test_payload_itNamesThePayloadRootByMemberThenTargetXMLName() throws {
@@ -492,14 +554,14 @@ final class SerializerTests: XCTestCase {
     // MARK: - Output
 
     func test_data_itIsNilWhenNothingWasWritten() throws {
-        let subject = Serializer()
+        let subject = try Serializer()
 
         XCTAssertNil(try subject.data)
         XCTAssertNil(subject.mediaType)
     }
 
     func test_mediaType_itIsXMLOnceWritten() throws {
-        let subject = Serializer()
+        let subject = try Serializer()
         try TestStruct(structure("R", [])) { _, _ in }.serialize(subject)
 
         XCTAssertEqual(subject.mediaType, "application/xml")
@@ -508,14 +570,14 @@ final class SerializerTests: XCTestCase {
     // MARK: - Helpers
 
     private func serialize(_ value: TestStruct, defaultNamespace: XMLNamespaceTrait? = nil) throws -> String {
-        let serializer = Serializer(defaultNamespace: defaultNamespace)
+        let serializer = try Serializer(defaultNamespace: defaultNamespace)
         try value.serialize(serializer)
         return String(decoding: try serializer.data ?? Data(), as: UTF8.self)
     }
 
     /// Serializes a structure as an HTTP payload, the way HTTP bindings do: with the payload member's schema.
     private func serializePayload(_ memberSchema: Schema, _ value: TestStruct) throws -> String {
-        let serializer = Serializer()
+        let serializer = try Serializer()
         try serializer.writeStruct(memberSchema, value)
         return String(decoding: try serializer.data ?? Data(), as: UTF8.self)
     }
