@@ -87,7 +87,7 @@ var crtDependency: Package.Dependency {
     return if useCRTFromMain {
         .package(url: "https://github.com/awslabs/aws-crt-swift", branch: "main")
     } else {
-        .package(url: "https://github.com/awslabs/aws-crt-swift", from: "0.64.3")
+        .package(url: "https://github.com/awslabs/aws-crt-swift", from: "0.64.4")
     }
 }
 
@@ -97,6 +97,7 @@ var runtimeTargets: [PackageDescription.Target] {
             name: "Smithy",
             dependencies: [
                 .product(name: "Logging", package: "swift-log"),
+                .product(name: "AwsCommonRuntimeKit", package: "aws-crt-swift"),
             ]
         ),
         .target(
@@ -323,7 +324,6 @@ var runtimeTargets: [PackageDescription.Target] {
             name: "SmithyCodegenCore",
             dependencies: [
                 "Smithy",
-                "SmithySerialization",
             ],
             resources: [ .process("Resources") ]
         ),

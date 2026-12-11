@@ -57,4 +57,11 @@ public struct FloatDocument: SmithyDocument {
     public func asBigDecimal() throws -> Double {
         Double(value)
     }
+
+    public func asBigIntegerValue() throws -> BigInteger {
+        guard let text = try? BigDecimal(double: Double(value)).wholeNumberText() else {
+            throw DocumentError.numberOverflow("Float \(value) is not a whole number")
+        }
+        return try BigInteger(text)
+    }
 }

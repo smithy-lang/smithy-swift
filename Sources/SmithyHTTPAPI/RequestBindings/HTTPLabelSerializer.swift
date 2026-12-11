@@ -6,6 +6,8 @@
 //
 
 import Foundation
+import class Smithy.BigDecimal
+import class Smithy.BigInteger
 @_spi(SchemaBasedSerde)
 import class Smithy.Schema
 @_spi(SchemaBasedSerde)
@@ -90,12 +92,12 @@ public final class HTTPLabelSerializer: ShapeSerializer {
         writeSegment(schema: schema, value: encoded(value))
     }
 
-    public func writeBigInteger(_ schema: Schema, _ value: Int64) throws {
-        writeSegment(schema: schema, value: "\(value)")
+    public func writeBigInteger(_ schema: Schema, _ value: BigInteger) throws {
+        writeSegment(schema: schema, value: try value.toString())
     }
 
-    public func writeBigDecimal(_ schema: Schema, _ value: Double) throws {
-        writeSegment(schema: schema, value: encoded(value))
+    public func writeBigDecimal(_ schema: Schema, _ value: BigDecimal) throws {
+        writeSegment(schema: schema, value: try value.toString())
     }
 
     public func writeString(_ schema: Schema, _ value: String) throws {

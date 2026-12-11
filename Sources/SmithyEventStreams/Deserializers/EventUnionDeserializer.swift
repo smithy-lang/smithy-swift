@@ -7,6 +7,8 @@
 
 import struct Foundation.Data
 import struct Foundation.Date
+import class Smithy.BigDecimal
+import class Smithy.BigInteger
 import enum Smithy.ClientError
 @_spi(SchemaBasedSerde)
 import class Smithy.Schema
@@ -113,11 +115,11 @@ struct EventUnionDeserializer: ShapeDeserializer {
         throw notImplemented
     }
 
-    func readBigInteger(_ schema: Schema) throws -> Int64 {
+    func readBigInteger(_ schema: Schema) throws -> BigInteger {
         throw notImplemented
     }
 
-    func readBigDecimal(_ schema: Schema) throws -> Double {
+    func readBigDecimal(_ schema: Schema) throws -> BigDecimal {
         throw notImplemented
     }
 

@@ -7,6 +7,8 @@
 
 import struct Foundation.Data
 import struct Foundation.Date
+import class Smithy.BigDecimal
+import class Smithy.BigInteger
 @_spi(SchemaBasedSerde)
 import enum Smithy.Prelude
 @_spi(SchemaBasedSerde)
@@ -166,13 +168,14 @@ public final class Serializer: ShapeSerializer {
         try writeFloatingPoint(schema, value)
     }
 
-    public func writeBigInteger(_ schema: Schema, _ value: Int64) throws {
+    public func writeBigInteger(_ schema: Schema, _ value: BigInteger) throws {
         try writeCommaAndStructureKeyIfNeeded(schema)
-        _data.append(contentsOf: "\(value)".utf8)
+        _data.append(contentsOf: try value.toString().utf8)
     }
 
-    public func writeBigDecimal(_ schema: Schema, _ value: Double) throws {
-        try writeFloatingPoint(schema, value)
+    public func writeBigDecimal(_ schema: Schema, _ value: BigDecimal) throws {
+        try writeCommaAndStructureKeyIfNeeded(schema)
+        _data.append(contentsOf: try value.toString().utf8)
     }
 
     public func writeString(_ schema: Schema, _ value: String) throws {

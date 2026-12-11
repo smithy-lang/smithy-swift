@@ -691,4 +691,96 @@ MyStruct(
 """
         contents.shouldContainOnlyOnce(expected)
     }
+
+    @Test
+    fun `it renders struct with BigInteger and BigDecimal as arbitrary-precision types when schema-based`() {
+        val member1 =
+            MemberShape
+                .builder()
+                .id("foo.bar#MyStruct\$bigDecimalMember")
+                .target("smithy.api#BigDecimal")
+                .build()
+        val member2 =
+            MemberShape
+                .builder()
+                .id("foo.bar#MyStruct\$bigIntMember")
+                .target("smithy.api#BigInteger")
+                .build()
+        val member3 =
+            MemberShape
+                .builder()
+                .id("foo.bar#MyStruct\$bigIntMemberNegative")
+                .target("smithy.api#BigInteger")
+                .build()
+
+        val struct =
+            StructureShape
+                .builder()
+                .id("foo.bar#MyStruct")
+                .addMember(member1)
+                .addMember(member2)
+                .addMember(member3)
+                .build()
+        val model =
+            Model
+                .assembler()
+                .addShapes(struct, member1, member2, member3)
+                .assemble()
+                .unwrap()
+
+        val provider: SymbolProvider = SwiftCodegenPlugin.createSymbolProvider(model, model.defaultSettings(forceSchemaBased = true))
+
+        val structShape = model.expectShape(ShapeId.from("foo.bar#MyStruct"))
+        val writer = SwiftWriter("test", moduleName = "TestModule")
+
+        val params =
+            Node
+                .objectNodeBuilder()
+                .withMember("bigDecimalMember", 25613525352378.523)
+                .withMember("bigIntMember", 31825352653626)
+                .withMember("bigIntMemberNegative", -31825352653626)
+                .build()
+
+        ShapeValueGenerator(model, provider).writeShapeValueInline(writer, structShape, params)
+        val contents = writer.toString()
+
+        val expected = """
+MyStruct(
+    bigDecimalMember: try! Smithy.BigDecimal("25613525352378.523"),
+    bigIntMember: try! Smithy.BigInteger("31825352653626"),
+    bigIntMemberNegative: try! Smithy.BigInteger("-31825352653626")
+)
+"""
+        contents.shouldContainOnlyOnce(expected)
+    }
+
+    @Test
+    fun `it renders a whole-valued decimal literal as integer text for a BigInteger when schema-based`() {
+        val member =
+            MemberShape
+                .builder()
+                .id("foo.bar#MyStruct\$bigIntMember")
+                .target("smithy.api#BigInteger")
+                .build()
+        val struct =
+            StructureShape
+                .builder()
+                .id("foo.bar#MyStruct")
+                .addMember(member)
+                .build()
+        val model =
+            Model
+                .assembler()
+                .addShapes(struct, member)
+                .assemble()
+                .unwrap()
+
+        val provider: SymbolProvider = SwiftCodegenPlugin.createSymbolProvider(model, model.defaultSettings(forceSchemaBased = true))
+        val writer = SwiftWriter("test", moduleName = "TestModule")
+        val params = Node.objectNodeBuilder().withMember("bigIntMember", 3.0).build()
+
+        ShapeValueGenerator(model, provider).writeShapeValueInline(writer, model.expectShape(ShapeId.from("foo.bar#MyStruct")), params)
+
+        writer.toString().shouldContainOnlyOnce("bigIntMember: try! Smithy.BigInteger(\"3\")")
+    }
 }

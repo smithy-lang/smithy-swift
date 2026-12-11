@@ -7,6 +7,8 @@
 
 import struct Foundation.Data
 import struct Foundation.Date
+import class Smithy.BigDecimal
+import class Smithy.BigInteger
 @_spi(SchemaBasedSerde)
 import class Smithy.EventPayloadTrait
 @_spi(SchemaBasedSerde)
@@ -104,11 +106,11 @@ final class EventPayloadSerializer: ShapeSerializer {
         try skipOrThrow(schema)
     }
 
-    func writeBigInteger(_ schema: Schema, _ value: Int64) throws {
+    func writeBigInteger(_ schema: Schema, _ value: BigInteger) throws {
         try skipOrThrow(schema)
     }
 
-    func writeBigDecimal(_ schema: Schema, _ value: Double) throws {
+    func writeBigDecimal(_ schema: Schema, _ value: BigDecimal) throws {
         try skipOrThrow(schema)
     }
 
