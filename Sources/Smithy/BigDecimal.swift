@@ -28,6 +28,16 @@ public struct BigDecimal: Hashable, CustomStringConvertible, Sendable {
         self.exponent = exponent
     }
 
+    /// Creates a value from text in the form `toString()` writes: canonical `BigInteger` text for the mantissa, then
+    /// `e`, then the exponent.  The mantissa is not checked, so use this only for text from a source that guarantees
+    /// it, such as `AwsCommonRuntimeKit.BigDecimal.toString()`.  Returns `nil` if the text has no exponent.
+    package init?(canonicalText text: String) {
+        let utf8 = text.utf8
+        guard let separator = utf8.lastIndex(of: UInt8(ascii: "e")),
+              let exponent = Int64(text[utf8.index(after: separator)...]) else { return nil }
+        self.init(mantissa: BigInteger(canonicalText: String(text[..<separator])), exponent: exponent)
+    }
+
     /// Parses a decimal number: an optional sign, digits, an optional fraction, and an optional exponent.
     /// The grammar is `["-" / "+"] [0-9]+ ["." [0-9]+] [("e" / "E") ["-" / "+"] [0-9]+]`. Whitespace is not
     /// accepted.  Throws if the input is malformed, if the exponent does not fit in an `Int64`, or if the mantissa
@@ -36,50 +46,52 @@ public struct BigDecimal: Hashable, CustomStringConvertible, Sendable {
         func invalid(_ reason: String) -> Error {
             ClientError.invalidValue("Invalid BigDecimal \"\(string)\": \(reason)")
         }
-        var scanner = BigNumberText.Scanner(string)
-        let isNegative = scanner.takeSign()
-        let whole = scanner.takeDigits()
-        guard !whole.isEmpty else { throw invalid("not a decimal number") }
+        let (mantissa, exponent) = try BigNumberText.withUTF8(string) { bytes -> (String, Int64) in
+            var scanner = BigNumberText.Scanner(bytes)
+            let isNegative = scanner.takeSign()
+            let whole = scanner.takeDigits()
+            guard !whole.isEmpty else { throw invalid("not a decimal number") }
 
-        var fraction = ArraySlice<UInt8>()
-        if scanner.take(UInt8(ascii: ".")) {
-            fraction = scanner.takeDigits()
-            guard !fraction.isEmpty else { throw invalid("not a decimal number") }
-        }
-
-        var exponent: Int64 = 0
-        if scanner.take(UInt8(ascii: "e")) || scanner.take(UInt8(ascii: "E")) {
-            let isExponentNegative = scanner.takeSign()
-            let exponentDigits = scanner.takeDigits()
-            guard !exponentDigits.isEmpty, scanner.isAtEnd else { throw invalid("not a decimal number") }
-            var magnitude: UInt64 = 0
-            for digit in exponentDigits {
-                let (shifted, shiftOverflow) = magnitude.multipliedReportingOverflow(by: 10)
-                let (sum, sumOverflow) = shifted.addingReportingOverflow(UInt64(digit - UInt8(ascii: "0")))
-                guard !shiftOverflow, !sumOverflow else { throw invalid("the exponent does not fit in an Int64") }
-                magnitude = sum
+            var fraction = bytes[0..<0]
+            if scanner.take(UInt8(ascii: ".")) {
+                fraction = scanner.takeDigits()
+                guard !fraction.isEmpty else { throw invalid("not a decimal number") }
             }
-            if isExponentNegative, magnitude == UInt64(Int64.max) + 1 {
-                exponent = .min
-            } else if magnitude > UInt64(Int64.max) {
+
+            var exponent: Int64 = 0
+            if scanner.take(UInt8(ascii: "e")) || scanner.take(UInt8(ascii: "E")) {
+                let isExponentNegative = scanner.takeSign()
+                let exponentDigits = scanner.takeDigits()
+                guard !exponentDigits.isEmpty, scanner.isAtEnd else { throw invalid("not a decimal number") }
+                var magnitude: UInt64 = 0
+                for digit in exponentDigits {
+                    let (shifted, shiftOverflow) = magnitude.multipliedReportingOverflow(by: 10)
+                    let (sum, sumOverflow) = shifted.addingReportingOverflow(UInt64(digit - BigNumberText.zero))
+                    guard !shiftOverflow, !sumOverflow else { throw invalid("the exponent does not fit in an Int64") }
+                    magnitude = sum
+                }
+                if isExponentNegative, magnitude == UInt64(Int64.max) + 1 {
+                    exponent = .min
+                } else if magnitude > UInt64(Int64.max) {
+                    throw invalid("the exponent does not fit in an Int64")
+                } else {
+                    exponent = isExponentNegative ? -Int64(magnitude) : Int64(magnitude)
+                }
+            } else if !scanner.isAtEnd {
+                throw invalid("not a decimal number")
+            }
+
+            // The digits after the decimal point are moved into the mantissa, so the exponent goes down by as many.
+            guard exponent >= Int64.min + Int64(fraction.count) else {
                 throw invalid("the exponent does not fit in an Int64")
-            } else {
-                exponent = isExponentNegative ? -Int64(magnitude) : Int64(magnitude)
             }
-        } else if !scanner.isAtEnd {
-            throw invalid("not a decimal number")
-        }
+            exponent -= Int64(fraction.count)
 
-        // The digits after the decimal point are moved into the mantissa, so the exponent goes down by as many.
-        guard exponent >= Int64.min + Int64(fraction.count) else {
-            throw invalid("the exponent does not fit in an Int64")
+            guard let mantissa = BigNumberText.canonicalText(isNegative: isNegative, whole: whole, fraction: fraction)
+            else { throw invalid("the mantissa is not below 2^16384") }
+            return (mantissa, exponent)
         }
-        exponent -= Int64(fraction.count)
-
-        guard let digits = BigNumberText.canonicalDigits(whole: whole, fraction: fraction) else {
-            throw invalid("the mantissa is not below 2^16384")
-        }
-        self.init(mantissa: BigInteger(isNegative: isNegative, canonicalDigits: digits), exponent: exponent)
+        self.init(mantissa: BigInteger(canonicalText: mantissa), exponent: exponent)
     }
 
     /// Creates the decimal that is written the way `value` prints, e.g. `5.0` as `5` and `0.1` as `0.1`.
@@ -115,11 +127,12 @@ public struct BigDecimal: Hashable, CustomStringConvertible, Sendable {
 
     /// The sign, significant digits and exponent of this value, with trailing zeros moved into the exponent.
     private func parts() -> (isNegative: Bool, digits: String, exponent: Int64)? {
-        let digits = mantissa.digits.utf8
-        guard let lastNonZero = digits.lastIndex(where: { $0 != UInt8(ascii: "0") }) else { return (false, "0", 0) }
-        let trailingZeros = Int64(digits.distance(from: lastNonZero, to: digits.endIndex) - 1)
+        let digits = mantissa.digits
+        let utf8 = digits.utf8
+        guard let lastNonZero = utf8.lastIndex(where: { $0 != BigNumberText.zero }) else { return (false, "0", 0) }
+        let trailingZeros = Int64(utf8.distance(from: lastNonZero, to: utf8.endIndex) - 1)
         guard exponent <= Int64.max - trailingZeros else { return nil }
-        return (mantissa.isNegative, String(mantissa.digits[...lastNonZero]), exponent + trailingZeros)
+        return (mantissa.isNegative, String(digits[...lastNonZero]), exponent + trailingZeros)
     }
 
     /// The representation `<mantissa>e<exponent>`, for example `"12345e-2"`.
@@ -127,5 +140,5 @@ public struct BigDecimal: Hashable, CustomStringConvertible, Sendable {
         description
     }
 
-    public var description: String { "\(mantissa)e\(exponent)" }
+    public var description: String { "\(mantissa.text)e\(exponent)" }
 }

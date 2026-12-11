@@ -9,12 +9,13 @@ import AwsCommonRuntimeKit
 import Smithy
 
 // The CBOR codec is provided by aws-crt-swift, which has its own big number types.  Values are converted through
-// their text form, which both implementations read and write identically and within the same limits.
+// their text form, which both implementations read and write identically and within the same limits.  CRT always
+// writes canonical text, so it is used as is, without being parsed again.
 
 extension Smithy.BigInteger {
 
     init(crt: AwsCommonRuntimeKit.BigInteger) throws {
-        try self.init(crt.toString())
+        self.init(canonicalText: try crt.toString())
     }
 
     func crt() throws -> AwsCommonRuntimeKit.BigInteger {
@@ -25,7 +26,12 @@ extension Smithy.BigInteger {
 extension Smithy.BigDecimal {
 
     init(crt: AwsCommonRuntimeKit.BigDecimal) throws {
-        try self.init(crt.toString())
+        let text = try crt.toString()
+        if let value = Self(canonicalText: text) {
+            self = value
+        } else {
+            try self.init(text)
+        }
     }
 
     func crt() throws -> AwsCommonRuntimeKit.BigDecimal {

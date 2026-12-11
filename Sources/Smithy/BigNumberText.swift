@@ -6,30 +6,59 @@
 //
 
 /// Parsing shared by `BigInteger` and `BigDecimal`.
+///
+/// Parsing works on the string's UTF-8 bytes in place.  The canonical text of a number is written in one
+/// allocation, or none when the input is already canonical.
 enum BigNumberText {
+
+    typealias Bytes = Slice<UnsafeBufferPointer<UInt8>>
 
     /// The most digits a magnitude may have.  `2^16384` has this many digits, so a magnitude of this length must
     /// also be compared against it.
     static let maxDigits = 4933
 
-    private static let zero = UInt8(ascii: "0")
+    static let zero = UInt8(ascii: "0")
+    static let minus = UInt8(ascii: "-")
 
-    /// Joins `whole` and `fraction` into the digits of one magnitude, without leading zeros.  Leading zeros are
-    /// trimmed from `whole`, and from `fraction` too when `whole` is all zeros.  Returns `"0"` for zero, and `nil`
-    /// if the magnitude is not below `2^16384`.
-    static func canonicalDigits(whole: ArraySlice<UInt8>, fraction: ArraySlice<UInt8>) -> String? {
+    /// Runs `body` on the UTF-8 bytes of `string`, which are made contiguous first if they aren't.
+    static func withUTF8<Result>(
+        _ string: String,
+        _ body: (UnsafeBufferPointer<UInt8>) throws -> Result
+    ) rethrows -> Result {
+        var string = string
+        return try string.withUTF8(body)
+    }
+
+    /// The canonical text of the magnitude made of `whole` followed by `fraction`, with `-` in front if
+    /// `isNegative`: leading zeros are trimmed from `whole`, and from `fraction` too when `whole` is all zeros, and
+    /// zero is `"0"`, never negative.  Returns `nil` if the magnitude is not below `2^16384`.
+    static func canonicalText(isNegative: Bool, whole: Bytes, fraction: Bytes) -> String? {
         let whole = whole.drop { $0 == zero }
         let fraction = whole.isEmpty ? fraction.drop { $0 == zero } : fraction
         let count = whole.count + fraction.count
         guard count <= maxDigits else { return nil }
         guard count > 0 else { return "0" }
-        let digits = Array(whole) + fraction
-        if count == maxDigits, !digits.lexicographicallyPrecedes(twoToThe16384) {
-            return nil
+        if count == maxDigits, !isBelowLimit(whole, fraction) { return nil }
+
+        let signCount = isNegative ? 1 : 0
+        return String(unsafeUninitializedCapacity: signCount + count) { buffer in
+            if isNegative { buffer[0] = minus }
+            var end = UnsafeMutableBufferPointer(rebasing: buffer[signCount...]).initialize(from: whole).1 + signCount
+            end = UnsafeMutableBufferPointer(rebasing: buffer[end...]).initialize(from: fraction).1 + end
+            return end
         }
-        // The bytes are all ASCII digits, so decoding them can't fail
-        // swiftlint:disable:next optional_data_string_conversion
-        return String(decoding: digits, as: UTF8.self)
+    }
+
+    /// Whether the 4,933 digits of `whole` followed by `fraction` are below `2^16384`.
+    private static func isBelowLimit(_ whole: Bytes, _ fraction: Bytes) -> Bool {
+        var limit = twoToThe16384.makeIterator()
+        for part in [whole, fraction] {
+            for digit in part {
+                let limitDigit = limit.next()!
+                if digit != limitDigit { return digit < limitDigit }
+            }
+        }
+        return false
     }
 
     /// The base-10 digits of `2^16384`, the smallest magnitude that is out of range.
@@ -57,13 +86,13 @@ enum BigNumberText {
         return Array(text.utf8)
     }()
 
-    /// Reads the parts of a number from the UTF-8 bytes of a string.
+    /// Reads the parts of a number from UTF-8 bytes.
     struct Scanner {
-        private let bytes: [UInt8]
+        private let bytes: UnsafeBufferPointer<UInt8>
         private var position = 0
 
-        init(_ string: String) {
-            self.bytes = Array(string.utf8)
+        init(_ bytes: UnsafeBufferPointer<UInt8>) {
+            self.bytes = bytes
         }
 
         var isAtEnd: Bool { position == bytes.count }
@@ -77,15 +106,15 @@ enum BigNumberText {
 
         /// Consumes an optional `-` or `+`, and returns whether it was `-`.
         mutating func takeSign() -> Bool {
-            if take(UInt8(ascii: "-")) { return true }
+            if take(minus) { return true }
             _ = take(UInt8(ascii: "+"))
             return false
         }
 
         /// Consumes the ASCII digits that come next, which may be none.
-        mutating func takeDigits() -> ArraySlice<UInt8> {
+        mutating func takeDigits() -> Bytes {
             let start = position
-            while position < bytes.count, bytes[position] >= UInt8(ascii: "0"), bytes[position] <= UInt8(ascii: "9") {
+            while position < bytes.count, bytes[position] >= zero, bytes[position] <= UInt8(ascii: "9") {
                 position += 1
             }
             return bytes[start..<position]

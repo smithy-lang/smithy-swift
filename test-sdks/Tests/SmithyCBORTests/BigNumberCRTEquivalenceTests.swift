@@ -7,6 +7,7 @@
 
 import AwsCommonRuntimeKit
 import Smithy
+@testable import SmithyCBOR
 import XCTest
 
 /// Checks that `Smithy.BigInteger` and `Smithy.BigDecimal` behave exactly like the aws-crt-swift types they
@@ -84,6 +85,37 @@ final class BigNumberCRTEquivalenceTests: XCTestCase {
                 let crt = try AwsCommonRuntimeKit.BigDecimal(lhs) == AwsCommonRuntimeKit.BigDecimal(rhs)
                 XCTAssertEqual(native, crt, "\(lhs) == \(rhs)")
             }
+        }
+    }
+
+    // MARK: - CBOR bridge
+
+    func test_bigInteger_fromCRT_matchesParsingCRTText() throws {
+        var random = SeededRandom(seed: 0xC0)
+        let limit = try decrementDecimal(twoToThe16384())
+        let inputs = Self.integerEdgeCases + (0..<5_000).map { _ in random.validInteger() } + [limit, "-" + limit]
+        for input in inputs {
+            guard let crt = try? AwsCommonRuntimeKit.BigInteger(input) else { continue }
+            let bridged = try Smithy.BigInteger(crt: crt)
+            let parsed = try Smithy.BigInteger(crt.toString())
+            XCTAssertEqual(bridged, parsed, abbreviated(input))
+            XCTAssertEqual(bridged.hashValue, parsed.hashValue, abbreviated(input))
+            XCTAssertEqual(bridged.description, parsed.description, abbreviated(input))
+            XCTAssertEqual(try bridged.crt(), crt, abbreviated(input))
+        }
+    }
+
+    func test_bigDecimal_fromCRT_matchesParsingCRTText() throws {
+        var random = SeededRandom(seed: 0xC1)
+        let inputs = Self.integerEdgeCases + Self.decimalEdgeCases + (0..<5_000).map { _ in random.validDecimal() }
+        for input in inputs {
+            guard let crt = try? AwsCommonRuntimeKit.BigDecimal(input) else { continue }
+            let bridged = try Smithy.BigDecimal(crt: crt)
+            let parsed = try Smithy.BigDecimal(crt.toString())
+            XCTAssertEqual(bridged, parsed, abbreviated(input))
+            XCTAssertEqual(bridged.hashValue, parsed.hashValue, abbreviated(input))
+            XCTAssertEqual(bridged.description, parsed.description, abbreviated(input))
+            XCTAssertEqual(try bridged.crt(), crt, abbreviated(input))
         }
     }
 

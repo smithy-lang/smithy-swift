@@ -15,32 +15,46 @@
 /// the type, e.g. `Smithy.BigInteger`.
 public struct BigInteger: Hashable, CustomStringConvertible, Sendable {
 
-    /// Whether the value is below zero.  Zero is never negative.
-    let isNegative: Bool
-
-    /// The base-10 digits of the magnitude, without leading zeros.  Zero is `"0"`.
+    /// The canonical text: `-` for a negative value, then the digits without leading zeros.  Zero is `"0"`.
     ///
     /// Every value is stored in this one form, so the synthesized `==` and `hash(into:)` compare numerically.
-    let digits: String
+    let text: String
 
-    /// Creates a value from digits that are already in canonical form.
-    init(isNegative: Bool, canonicalDigits: String) {
-        self.isNegative = isNegative && canonicalDigits != "0"
-        self.digits = canonicalDigits
+    /// Whether the value is below zero.  Zero is never negative.
+    var isNegative: Bool { text.utf8.first == BigNumberText.minus }
+
+    /// The base-10 digits of the magnitude, without leading zeros.
+    var digits: Substring { isNegative ? text.dropFirst() : text[...] }
+
+    /// Creates a value from text that is already canonical: an optional `-`, then digits without leading zeros,
+    /// with zero written `"0"`, and a magnitude below `2^16384`.  The text is not checked, so use this only for text
+    /// from a source that guarantees it, such as `AwsCommonRuntimeKit.BigInteger.toString()`.
+    package init(canonicalText: String) {
+        self.text = canonicalText
     }
 
     /// Parses a base-10 integer. The grammar is `["-" / "+"] [0-9]+`. Whitespace is not accepted.
     public init(_ string: String) throws {
-        var scanner = BigNumberText.Scanner(string)
-        let isNegative = scanner.takeSign()
-        let digits = scanner.takeDigits()
-        guard !digits.isEmpty, scanner.isAtEnd else {
-            throw ClientError.invalidValue("Invalid BigInteger \"\(string)\": not a base-10 integer")
+        func invalid(_ reason: String) -> Error {
+            ClientError.invalidValue("Invalid BigInteger \"\(string)\": \(reason)")
         }
-        guard let canonical = BigNumberText.canonicalDigits(whole: digits, fraction: []) else {
-            throw ClientError.invalidValue("Invalid BigInteger \"\(string)\": magnitude is not below 2^16384")
+        let rewritten = try BigNumberText.withUTF8(string) { bytes -> String? in
+            let hasPlus = bytes.first == UInt8(ascii: "+")
+            var scanner = BigNumberText.Scanner(bytes)
+            let isNegative = scanner.takeSign()
+            let digits = scanner.takeDigits()
+            guard !digits.isEmpty, scanner.isAtEnd else { throw invalid("not a base-10 integer") }
+
+            // Text that is already canonical is kept as is, without a copy.
+            let hasLeadingZero = digits.count > 1 && digits.first == BigNumberText.zero
+            let isNegativeZero = isNegative && digits.count == 1 && digits.first == BigNumberText.zero
+            if !hasPlus, !hasLeadingZero, !isNegativeZero, digits.count < BigNumberText.maxDigits { return nil }
+
+            guard let text = BigNumberText.canonicalText(isNegative: isNegative, whole: digits, fraction: bytes[0..<0])
+            else { throw invalid("magnitude is not below 2^16384") }
+            return text
         }
-        self.init(isNegative: isNegative, canonicalDigits: canonical)
+        self.text = rewritten ?? string
     }
 
     /// The base-10 representation.
@@ -48,5 +62,5 @@ public struct BigInteger: Hashable, CustomStringConvertible, Sendable {
         description
     }
 
-    public var description: String { isNegative ? "-" + digits : digits }
+    public var description: String { text }
 }
