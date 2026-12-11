@@ -12,7 +12,6 @@ import enum Smithy.ByteStream
 import class Smithy.MediaTypeTrait
 @_spi(SchemaBasedSerde)
 import class Smithy.Schema
-import enum Smithy.ShapeType
 import protocol Smithy.SmithyDocument
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.Codec
@@ -31,16 +30,13 @@ public final class HTTPPayloadSerializer: NoOpByDefaultShapeSerializer {
     public var mediaType: String?
     private let codec: any Codec
 
-    public init(codec: any Codec, payloadType: ShapeType) {
+    /// Creates a serializer for an HTTP payload.
+    ///
+    /// The data & media type are set when the payload member is written.  If the payload member is not set,
+    /// both are `nil`; what a request sends in that case is up to the protocol.
+    /// - Parameter codec: The codec used to write a structure, union or document payload.
+    public init(codec: any Codec) {
         self.codec = codec
-        switch payloadType {
-        case .structure, .union, .document:
-            self.data = codec.emptyRequest
-            self.mediaType = codec.serializerMediaType
-        default:
-            self.data = nil
-            self.mediaType = nil
-        }
     }
 
     public func writeStruct<S: SerializableStruct>(_ schema: Schema, _ value: S) throws {

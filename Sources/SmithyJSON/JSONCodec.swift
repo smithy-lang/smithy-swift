@@ -35,12 +35,4 @@ public struct JSONCodec: Codec {
     public func makeDeserializer(data: Data) throws -> any ShapeDeserializer {
         try Deserializer(usesJSONNameTrait: usesJSONNameTrait, data: data)
     }
-
-    public var emptyRequest: Data? { Data("{}".utf8) }
-
-    public var emptyResponse: Data? { Data("{}".utf8) }
-
-    public var serializerMediaType: String? { "application/json" }
-
-    public var deserializerMediaType: String? { "application/json" }
 }
