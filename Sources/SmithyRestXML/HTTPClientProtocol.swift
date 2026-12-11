@@ -62,7 +62,9 @@ public struct HTTPClientProtocol: ClientProtocol {
 
     public var id = ShapeID("aws.protocols", "restXml")
 
-    public var codec: any SmithySerialization.Codec { Codec(defaultNamespace: nil) }
+    public var codec: (any SmithySerialization.Codec)? { xmlCodec }
+
+    var xmlCodec: Codec { Codec(defaultNamespace: nil) }
 
     /// `true` if error responses have the `Error` element at the root, rather than wrapped in `ErrorResponse`.
     ///
@@ -145,12 +147,12 @@ public struct HTTPClientProtocol: ClientProtocol {
             let operationExtension = try operation.schema.getOrCreateExtension(HTTPOperationExtension.self)
             if let streamingMember = operationExtension.responseStreamingMember {
                 // Fill all output members other than the streaming members.
-                let deserializer = HTTPBindingsDeserializer(codec: codec, response: response, data: nil)
+                let deserializer = HTTPBindingsDeserializer(codec: xmlCodec, response: response, data: nil)
                 var output = try Output.deserialize(deserializer)
 
                 switch streamingMember.type {
                 case .union:
-                    let eventStreamDeserializer = EventStreamDeserializer(codec: codec, response: response)
+                    let eventStreamDeserializer = EventStreamDeserializer(codec: xmlCodec, response: response)
                     try output.deserializeMember(streamingMember, eventStreamDeserializer)
                 case .blob:
                     let dataStreamDeserializer = DataStreamDeserializer(response: response)
@@ -162,7 +164,7 @@ public struct HTTPClientProtocol: ClientProtocol {
             } else {
                 // If not a streaming response, read all the data into memory then deserialize
                 let data = try await response.body.readData()
-                let deserializer = HTTPBindingsDeserializer(codec: codec, response: response, data: data)
+                let deserializer = HTTPBindingsDeserializer(codec: xmlCodec, response: response, data: data)
                 return try Output.deserialize(deserializer)
             }
         } else {

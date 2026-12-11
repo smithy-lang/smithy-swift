@@ -27,7 +27,7 @@ struct Codec: SmithySerialization.Codec {
     let defaultNamespace: XMLNamespaceTrait?
 
     func makeSerializer() throws -> any ShapeSerializer {
-        SmithyXML.Serializer(defaultNamespace: defaultNamespace)
+        try SmithyXML.Serializer(defaultNamespace: defaultNamespace)
     }
 
     func makeDeserializer(data: Data) throws -> any ShapeDeserializer {
@@ -52,7 +52,7 @@ struct ErrorCodec: SmithySerialization.Codec {
     let noErrorWrapping: Bool
 
     func makeSerializer() throws -> any ShapeSerializer {
-        SmithyXML.Serializer()
+        try SmithyXML.Serializer()
     }
 
     func makeDeserializer(data: Data) throws -> any ShapeDeserializer {
