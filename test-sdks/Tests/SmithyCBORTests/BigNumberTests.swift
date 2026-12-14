@@ -42,6 +42,27 @@ final class BigNumberTests: XCTestCase {
         XCTAssertEqual(output.bigInteger, try BigInteger(bigInteger))
     }
 
+    // A bignum's magnitude is a byte string, which RFC 8949 allows to be sent in indefinite-length chunks.  The CRT
+    // decoder doesn't read these yet: aws-c-common reads the magnitude with `aws_cbor_decoder_pop_next_bytes_val`,
+    // which accepts only a definite-length byte string.  Re-enable these tests once it does.
+    //
+    // func test_readBigInteger_readsBignumWithIndefiniteLengthMagnitude() throws {
+    //     // tag 2, then an indefinite-length byte string of the chunks 0x01 and 0x02
+    //     let output = try deserialize(memberName: "bigInteger", bytes: [0xc2, 0x5f, 0x41, 0x01, 0x41, 0x02, 0xff])
+    //
+    //     XCTAssertEqual(output.bigInteger, try BigInteger("258"))
+    // }
+    //
+    // func test_readBigInteger_readsNegativeBignumWithIndefiniteLengthMagnitude() throws {
+    //     // tag 3, then an indefinite-length byte string of the chunks 0x01, empty, and 0x02: -1 - 0x0102
+    //     let output = try deserialize(
+    //         memberName: "bigInteger",
+    //         bytes: [0xc3, 0x5f, 0x41, 0x01, 0x40, 0x41, 0x02, 0xff]
+    //     )
+    //
+    //     XCTAssertEqual(output.bigInteger, try BigInteger("-259"))
+    // }
+
     func test_readBigInteger_readsUnsignedInteger() throws {
         let output = try deserialize(memberName: "bigInteger", .uint(UInt64.max))
 
@@ -80,6 +101,22 @@ final class BigNumberTests: XCTestCase {
             try deserialize(memberName: "bigDecimal", .int(-7)).bigDecimal,
             try BigDecimal("-7")
         )
+    }
+
+    func test_readBigDecimal_readsNegativeIntegersBelowInt64() throws {
+        // major type 1 holds negative integers down to -2^64, which is beyond Int64
+        let cases: [(bytes: [UInt8], value: String)] = [
+            ([0x3b, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff], "-9223372036854775808"),
+            ([0x3b, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], "-9223372036854775809"),
+            ([0x3b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff], "-18446744073709551616"),
+        ]
+        for (bytes, value) in cases {
+            XCTAssertEqual(
+                try deserialize(memberName: "bigDecimal", bytes: bytes).bigDecimal,
+                try BigDecimal(value),
+                value
+            )
+        }
     }
 
     func test_readBigDecimal_readsBignum() throws {
@@ -174,5 +211,14 @@ final class BigNumberTests: XCTestCase {
         encoder.encode(.text(memberName))
         encoder.encode(value)
         return try BigNumBodyOutput.deserialize(SmithyCBOR.Deserializer(data: Data(encoder.getEncoded())))
+    }
+
+    /// Deserializes a map of one member whose value is the encoded CBOR item `bytes`, for encodings that
+    /// `CBOREncoder` doesn't write.
+    private func deserialize(memberName: String, bytes: [UInt8]) throws -> BigNumBodyOutput {
+        let name = Array(memberName.utf8)
+        precondition(name.count < 24, "the member name must fit in the initial byte of a text string")
+        let data = Data([0xa1, 0x60 + UInt8(name.count)] + name + bytes)
+        return try BigNumBodyOutput.deserialize(SmithyCBOR.Deserializer(data: data))
     }
 }
