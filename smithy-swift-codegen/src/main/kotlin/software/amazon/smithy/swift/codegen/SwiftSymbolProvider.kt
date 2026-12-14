@@ -162,7 +162,7 @@ class SwiftSymbolProvider(
         Symbol
             .builder()
             .putProperty("shape", shape)
-            .putProperty("decl", SwiftDeclaration.CLASS.keyword)
+            .putProperty("decl", SwiftDeclaration.STRUCT.keyword)
             .name(typeName)
             .namespace(SwiftDependency.SMITHY.target, ".")
             .addDependency(SwiftDependency.SMITHY)

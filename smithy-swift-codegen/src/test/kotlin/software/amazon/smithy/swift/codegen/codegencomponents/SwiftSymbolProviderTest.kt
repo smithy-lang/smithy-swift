@@ -84,6 +84,12 @@ class SwiftSymbolProviderTest {
     }
 
     @Test
+    fun `it declares the arbitrary-precision types as structs so they are imported as structs`() {
+        assertEquals("struct", symbolFor("bigInteger", true).getProperty("decl").get())
+        assertEquals("struct", symbolFor("bigDecimal", true).getProperty("decl").get())
+    }
+
+    @Test
     fun `it renders bigInteger and bigDecimal defaults as literals when not schema-based`() {
         assertEquals("0", symbolFor("zeroInteger", false).defaultValue())
         assertEquals("1.5", symbolFor("decimalWithDefault", false).defaultValue())

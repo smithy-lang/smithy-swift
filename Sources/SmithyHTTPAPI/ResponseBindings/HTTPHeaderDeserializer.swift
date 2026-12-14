@@ -6,8 +6,8 @@
 //
 
 import Foundation
-import class Smithy.BigDecimal
-import class Smithy.BigInteger
+import struct Smithy.BigDecimal
+import struct Smithy.BigInteger
 @_spi(SchemaBasedSerde)
 import class Smithy.HTTPHeaderTrait
 @_spi(SchemaBasedSerde)

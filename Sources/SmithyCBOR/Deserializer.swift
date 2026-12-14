@@ -9,8 +9,8 @@ import class AwsCommonRuntimeKit.CBORDecoder
 import enum AwsCommonRuntimeKit.CBORType
 import struct Foundation.Data
 import struct Foundation.Date
-import class Smithy.BigDecimal
-import class Smithy.BigInteger
+import struct Smithy.BigDecimal
+import struct Smithy.BigInteger
 @_spi(SchemaBasedSerde)
 import class Smithy.Schema
 import protocol Smithy.SmithyDocument
@@ -176,7 +176,7 @@ public class Deserializer: ShapeDeserializer {
         try nullCheck()
         // Accepts an int, a uint, or a bignum (tag 2 or 3).  The decoder is left unmoved on failure.
         do {
-            return BigInteger(crt: try decoder.popNextBigInteger())
+            return try BigInteger(crt: try decoder.popNextBigInteger())
         } catch {
             throw CBORDecoderError("member \(schema.id) expected an integer or bignum: \(error)")
         }
@@ -187,33 +187,34 @@ public class Deserializer: ShapeDeserializer {
             throw CBORDecoderError("member \(schema.id) ended unexpectedly")
         }
         try nullCheck()
-        // A decimal fraction (tag 4) is the expected encoding, and the decoder reads it as `.bigDecimal`.  Any other
-        // CBOR number is accepted too.
+        // A decimal fraction (tag 4) is the expected encoding.  An integer of any size, or a float, is accepted too.
+        // Integers are read as big integers because `popNext()` can't read a negative integer below `Int64.min`.
+        // Each of these pops leaves the decoder unmoved when the next item isn't of its kind.
+        do {
+            if let value = try? decoder.popNextBigDecimal() {
+                return try BigDecimal(crt: value)
+            }
+            if let value = try? decoder.popNextBigInteger() {
+                return try BigDecimal(value.toString())
+            }
+        } catch {
+            throw CBORDecoderError("member \(schema.id) could not be read as a decimal: \(error)")
+        }
+        // `popNext()` reads anything else, and throws the error for a malformed decimal fraction or bignum.
         let next: CBORType
         do {
             next = try decoder.popNext()
         } catch {
             throw CBORDecoderError("member \(schema.id) could not be read as a decimal: \(error)")
         }
+        guard case .double(let value) = next else {
+            throw CBORDecoderError("member \(schema.id) expected a decimal fraction or number but got \(next) instead")
+        }
         do {
-            switch next {
-            case .bigDecimal(let value):
-                return BigDecimal(crt: value)
-            case .bigInteger(let value):
-                return try BigDecimal(value.toString())
-            case .int(let value):
-                return try BigDecimal("\(value)")
-            case .uint(let value):
-                return try BigDecimal("\(value)")
-            case .double(let value):
-                return try BigDecimal("\(value)")
-            default:
-                break
-            }
+            return try BigDecimal("\(value)")
         } catch {
             throw CBORDecoderError("member \(schema.id) could not be read as a decimal: \(error)")
         }
-        throw CBORDecoderError("member \(schema.id) expected a decimal fraction or number but got \(next) instead")
     }
 
     public func readString(_ schema: Schema) throws -> String {
