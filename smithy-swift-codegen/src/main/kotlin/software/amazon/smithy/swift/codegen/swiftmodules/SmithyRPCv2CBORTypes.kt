@@ -6,7 +6,6 @@ import software.amazon.smithy.swift.codegen.SwiftDependency
 
 object SmithyRPCv2CBORTypes {
     val HTTPClientProtocol = runtimeSymbol("HTTPClientProtocol", SwiftDeclaration.STRUCT)
-    val Plugin = runtimeSymbol("Plugin", SwiftDeclaration.STRUCT)
 }
 
 private fun runtimeSymbol(

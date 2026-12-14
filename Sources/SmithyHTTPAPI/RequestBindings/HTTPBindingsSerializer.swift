@@ -103,12 +103,15 @@ public final class HTTPBindingsSerializer: NoOpByDefaultShapeSerializer {
         // the prefix is empty, since a non-empty prefix may not overlap with an `@httpHeader` binding.
         var headers = self.mux.headerSerializer?.headers ?? Headers()
         if let prefixHeaders = self.mux.prefixHeadersSerializer?.headers.headers {
+            // Each header is appended only when no header has its name, so appending is the same as
+            // adding, but leaves the name index unbuilt; nothing looks these headers up during
+            // serialization.
             for prefixHeader in prefixHeaders where !headers.exists(name: prefixHeader.name) {
-                headers.add(prefixHeader)
+                headers.append(prefixHeader)
             }
         }
         if !headers.exists(name: "Content-Type"), let mediaType = mux.mediaType {
-            headers.add(name: "Content-Type", value: mediaType)
+            headers.append(Header(name: "Content-Type", value: mediaType))
         }
         return headers
     }
