@@ -41,16 +41,16 @@ final class SerializerTests: XCTestCase {
             try serializer.writeLong(schema.members[6], 4)
             try serializer.writeFloat(schema.members[7], 5.5)
             try serializer.writeDouble(schema.members[8], 6.5)
-            try serializer.writeBigInteger(schema.members[9], 7)
-            try serializer.writeBigDecimal(schema.members[10], 8.25)
+            try serializer.writeBigInteger(schema.members[9], try BigInteger("123456789012345678901234567890"))
+            try serializer.writeBigDecimal(schema.members[10], try BigDecimal("-8.250e-30"))
         }
 
         XCTAssertEqual(try serialize(value), "<SimpleScalarPropertiesRequest>" +
             "<stringValue>string</stringValue><trueBooleanValue>true</trueBooleanValue>" +
             "<falseBooleanValue>false</falseBooleanValue><byteValue>1</byteValue><shortValue>2</shortValue>" +
             "<integerValue>3</integerValue><longValue>4</longValue><floatValue>5.5</floatValue>" +
-            "<DoubleDribble>6.5</DoubleDribble><bigIntegerValue>7</bigIntegerValue>" +
-            "<bigDecimalValue>8.25</bigDecimalValue>" +
+            "<DoubleDribble>6.5</DoubleDribble><bigIntegerValue>123456789012345678901234567890</bigIntegerValue>" +
+            "<bigDecimalValue>-8250e-33</bigDecimalValue>" +
             "</SimpleScalarPropertiesRequest>")
     }
 
