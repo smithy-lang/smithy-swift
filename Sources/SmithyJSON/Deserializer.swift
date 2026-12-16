@@ -7,8 +7,6 @@
 
 import struct Foundation.Data
 import struct Foundation.Date
-import class Foundation.JSONSerialization
-import class Foundation.NSNumber
 @_spi(SchemaBasedSerde)
 @_spi(SmithyDocumentImpl) import Smithy
 @_spi(SchemaBasedSerde)
@@ -22,156 +20,135 @@ import struct SmithySerialization.SerializerError
 import protocol SmithySerialization.ShapeDeserializer
 @_spi(SmithyTimestamps) import struct SmithyTimestamps.TimestampFormatter
 
+/// A shape deserializer that reads UTF-8 JSON bytes directly into modeled types.
+///
+/// The JSON is parsed in a single pass as it is read into the model; no intermediate representation
+/// of the JSON document is created.  The deserializer keeps a position in the JSON bytes, and each `read`
+/// call consumes the JSON value at the current position.  When a structure, union, list, or map is read,
+/// the deserializer passes itself to the consumer for each member or element, positioned at that member's
+/// or element's value.
+///
+/// Values that are not read into the model (i.e. object keys with no matching member) are skipped, but are
+/// still validated, so a JSON document that is not valid causes deserialization to fail.
 @_spi(SchemaBasedSerde)
 public final class Deserializer: ShapeDeserializer {
-    let value: JSONValue
+
+    /// The maximum nesting depth of JSON objects & arrays.  Prevents stack overflow on malicious input.
+    ///
+    /// This is the same limit that Foundation's `JSONSerialization` imposes.
+    static let maxDepth = 512
+
     let usesJSONNameTrait: Bool
+
+    /// The JSON bytes, followed by a zero byte.
+    ///
+    /// The zero byte is a sentinel which terminates every scan, since it cannot appear in valid JSON.
+    /// This allows bytes to be read without checking the position against the end of the buffer.
+    private let bytes: UnsafeMutablePointer<UInt8>
+
+    /// The number of JSON bytes in `bytes`, not including the sentinel.
+    private let count: Int
+
+    /// The position at which the JSON value begins.  Nonzero only when the JSON begins with a byte order mark.
+    private let startPosition: Int
+
+    /// The position of the next byte to be read.
+    private var position: Int
+
+    /// The number of JSON objects & arrays enclosing the current position.
+    private var depth = 0
 
     public init(usesJSONNameTrait: Bool, data: Data) throws {
         self.usesJSONNameTrait = usesJSONNameTrait
-        guard !data.isEmpty else {
-            self.value = .object([:])
-            return
+        if data.isEmpty {
+            // An empty body is read as an empty JSON object.
+            self.count = 2
+            self.bytes = .allocate(capacity: 3)
+            self.bytes[0] = .openingCurlyBrace
+            self.bytes[1] = .closingCurlyBrace
+            self.bytes[2] = 0
+        } else {
+            self.count = data.count
+            self.bytes = .allocate(capacity: data.count + 1)
+            data.copyBytes(to: bytes, count: data.count)
+            self.bytes[data.count] = 0
         }
-        let jsonObject = try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
-        let node = try JSONValue(from: jsonObject)
-        self.value = node
+        // Skip a UTF-8 byte order mark, if present.
+        let hasBOM = count >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
+        self.startPosition = hasBOM ? 3 : 0
+        self.position = startPosition
     }
 
-    init(usesJSONNameTrait: Bool, node: JSONValue) {
-        self.usesJSONNameTrait = usesJSONNameTrait
-        self.value = node
+    deinit {
+        bytes.deallocate()
     }
+
+    // MARK: - ShapeDeserializer
 
     public func readStruct<T>(_ schema: Schema, _ value: inout T) throws where T: DeserializableStruct {
-        try nullCheck()
-        guard case .object(let object) = self.value else { throw SerializerError("Expected object") }
-        let memberSchemas = schema.members
-
-        // Pre-fill members that have the required trait but no default with a zero/false/empty value.
-        for member in memberSchemas where member.hasTrait(RequiredTrait.self) && !member.hasTrait(DefaultTrait.self) {
-            try value.deserializeMember(member, Self.defaultValueDeserializer)
-        }
-
-        // Iterate over JSON elements of object & call consumer with the appropriate member.
-        for (key, val) in object where val != .null { // skip null values in structures
-            guard let memberSchema = try match(key: key, memberSchemas: memberSchemas) else { continue }
-            let memberDeserializer = Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: val)
-            try value.deserializeMember(memberSchema, memberDeserializer)
-        }
+        try read { try readStructValue(schema, &value) }
     }
 
     public func readList<E>(_ schema: Schema, _ consumer: (any ShapeDeserializer) throws -> E) throws -> [E] {
-        try nullCheck()
-        guard case .list(let list) = value else { throw SerializerError("Expected list") }
-        return try list.compactMap {
-            do {
-                return try consumer(Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: $0))
-            } catch is DecodedNull {
-                // JSON deserializer "tolerates" nulls in non-sparse lists.
-                // This nil will be compacted out of the returned list.
-                return nil
-            }
-        }
+        try read { try readListValue(consumer) }
     }
 
     public func readMap<V>(_ schema: Schema, _ consumer: (any ShapeDeserializer) throws -> V) throws -> [String: V] {
-        try nullCheck()
-        guard case .object(let map) = value else { throw SerializerError("Expected map") }
-        return try map.compactMapValues {
-            do {
-                return try consumer(Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: $0))
-            } catch is DecodedNull {
-                // JSON deserializer "tolerates" nulls in non-sparse maps.
-                // This nil will be compacted out of the returned map.
-                return nil
+        try read { try readMapValue(consumer) }
+    }
+
+    public func readBoolean(_ schema: Schema) throws -> Bool {
+        try read {
+            try nullCheck()
+            switch bytes[position] {
+            case .t:
+                try consumeLiteral("true")
+                return true
+            case .f:
+                try consumeLiteral("false")
+                return false
+            default:
+                throw SerializerError("Expected bool")
             }
         }
     }
 
-    public func readBoolean(_ schema: Schema) throws -> Bool {
-        try nullCheck()
-        guard case .bool(let bool) = value else { throw SerializerError("Expected bool") }
-        return bool
-    }
-
     public func readBlob(_ schema: Schema) throws -> Data {
-        try nullCheck()
-        guard case .string(let string) = value else { throw SerializerError("Expected string") }
-        guard let data = Data(base64Encoded: string) else { throw SerializerError("String is not valid base64") }
-        return data
+        try read {
+            try nullCheck()
+            guard bytes[position] == .doubleQuote else { throw SerializerError("Expected string") }
+            let data = try withStringBytes { Data(base64Encoded: Data($0)) }
+            guard let data else { throw SerializerError("String is not valid base64") }
+            return data
+        }
     }
 
     public func readByte(_ schema: Schema) throws -> Int8 {
-        try nullCheck()
-        guard case .number(let number) = value else { throw SerializerError("Expected number") }
-        guard let byte = Int8(exactly: number.intValue) else { throw SerializerError("Number is not Int8") }
-        return byte
+        try read { try readIntegerValue(Int8.self, name: "Int8") }
     }
 
     public func readShort(_ schema: Schema) throws -> Int16 {
-        try nullCheck()
-        guard case .number(let number) = value else { throw SerializerError("Expected number") }
-        guard let short = Int16(exactly: number.intValue) else { throw SerializerError("Number is not Int16") }
-        return short
+        try read { try readIntegerValue(Int16.self, name: "Int16") }
     }
 
     public func readInteger(_ schema: Schema) throws -> Int32 {
-        try nullCheck()
-        guard case .number(let number) = value else { throw SerializerError("Expected number") }
-        guard let int = Int32(exactly: number.intValue) else { throw SerializerError("Number is not Int32") }
-        return int
+        try read { try readIntegerValue(Int32.self, name: "Int32") }
     }
 
     public func readLong(_ schema: Schema) throws -> Int64 {
-        try nullCheck()
-        guard case .number(let number) = value else { throw SerializerError("Expected number") }
-        guard let int = Int64(exactly: number.int64Value) else { throw SerializerError("Number is not Int64") }
-        return int
+        try read { try readIntegerValue(Int64.self, name: "Int64") }
     }
 
     public func readFloat(_ schema: Schema) throws -> Float {
-        try nullCheck()
-        switch value {
-        case .number(let number):
-            return Float(number.doubleValue)
-        case .string(let string):
-            return try floatingPointValue(string: string)
-        default:
-            throw SerializerError.floatingPointError
-        }
+        try read { Float(try readFloatingPoint()) }
     }
 
     public func readDouble(_ schema: Schema) throws -> Double {
-        try nullCheck()
-        switch value {
-        case .number(let number):
-            return number.doubleValue
-        case .string(let string):
-            return try floatingPointValue(string: string)
-        default:
-            throw SerializerError.floatingPointError
-        }
-    }
-
-    private func floatingPointValue<T: FloatingPoint>(string: String) throws -> T {
-        switch string {
-        case "NaN":
-            return T.nan
-        case "Infinity":
-            return T.infinity
-        case "-Infinity":
-            return -T.infinity
-        default:
-            throw SerializerError.floatingPointError
-        }
+        try read { try readFloatingPoint() }
     }
 
     public func readBigInteger(_ schema: Schema) throws -> Int64 {
-        try nullCheck()
-        guard case .number(let number) = value else { throw SerializerError("Expected number") }
-        guard let bigInt = Int64(exactly: number.int64Value) else { throw SerializerError("Number is not Int64") }
-        return bigInt
+        try read { try readIntegerValue(Int64.self, name: "Int64") }
     }
 
     public func readBigDecimal(_ schema: Schema) throws -> Double {
@@ -179,97 +156,801 @@ public final class Deserializer: ShapeDeserializer {
     }
 
     public func readString(_ schema: Schema) throws -> String {
-        try nullCheck()
-        guard case .string(let string) = value else { throw SerializerError("Expected string") }
-        return string
+        try read {
+            try nullCheck()
+            guard bytes[position] == .doubleQuote else { throw SerializerError("Expected string") }
+            return try readStringValue()
+        }
     }
 
     public func readDocument(_ schema: Schema) throws -> any SmithyDocument {
-        switch value {
-        case .object(let object):
-            let mapValueSchema = schema.value
-            let documentObject = try object.mapValues { value in
-                let deserializer = Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: value)
-                return try deserializer.readDocument(mapValueSchema)
-            }
-            return StringMapDocument(value: documentObject)
-        case .list(let list):
-            let listMemberSchema = schema.member
-            let documentList = try list.map { value in
-                let deserializer = Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: value)
-                return try deserializer.readDocument(listMemberSchema)
-            }
-            return ListDocument(value: documentList)
-        case .number(let number):
-            return BigDecimalDocument(value: number.doubleValue)
-        case .bool(let bool):
-            return BooleanDocument(value: bool)
-        case .string(let string):
-            return StringDocument(value: string)
-        case .null:
-            return NullDocument()
-        }
+        try read { try readDocumentValue() }
     }
 
     public func readTimestamp(_ schema: Schema) throws -> Date {
-        try nullCheck()
-        let timestampFormat = schema.getTrait(TimestampFormatTrait.self)?.format ?? .epochSeconds
-        switch timestampFormat {
-        case .dateTime, .httpDate:
-            return try readTimestampString(format: timestampFormat, value: self.value)
-        case .epochSeconds:
-            guard case .number(let number) = value else {
-                throw SerializerError("Expected number for epochSeconds timestamp")
+        try read {
+            try nullCheck()
+            let timestampFormat = schema.getTrait(TimestampFormatTrait.self)?.format ?? .epochSeconds
+            switch timestampFormat {
+            case .dateTime, .httpDate:
+                guard bytes[position] == .doubleQuote else {
+                    throw SerializerError("Expected string for timestamp format \(timestampFormat)")
+                }
+                let string = try readStringValue()
+                guard let date = TimestampFormatter(format: timestampFormat).date(from: string) else {
+                    throw SerializerError("Timestamp string \"\(string)\" is invalid for type \(timestampFormat)")
+                }
+                return date
+            case .epochSeconds:
+                guard let number = try scanNumber() else {
+                    throw SerializerError("Expected number for epochSeconds timestamp")
+                }
+                return Date(timeIntervalSince1970: doubleValue(number))
             }
-            return Date(timeIntervalSince1970: number.doubleValue)
         }
     }
 
-    private func readTimestampString(format: TimestampFormat, value: JSONValue) throws -> Date {
-        guard case .string(let string) = value else {
-            throw SerializerError("Expected string for timestamp format \(format)")
-        }
-        guard let date = TimestampFormatter(format: format).date(from: string) else {
-            throw SerializerError("Timestamp string \"\(string)\" is invalid for type \(format)")
-        }
-        return date
-    }
-
+    /// The number of members or elements in the JSON object or array at the current position.
+    ///
+    /// Returns `-1` if the value at the current position is not an object or array, or is not valid JSON.
+    /// Reading this property does not change the position of the deserializer.
     public var containerSize: Int {
-        switch value {
-        case .object(let object):
-            return object.count
-        case .list(let list):
-            return list.count
-        default:
-            return -1
+        let savedPosition = position
+        let savedDepth = depth
+        defer {
+            position = savedPosition
+            depth = savedDepth
         }
+        if depth == 0 { position = startPosition }
+        return (try? countContainerElements()) ?? -1
     }
 
     public var mediaType: String? { "application/json" }
 
-    // MARK: - Private methods
+    // MARK: - Reading values
 
-    /// Supplies zero/false/empty values for `@required` members that have no `@default`.
-    private static let defaultValueDeserializer = DefaultValueDeserializer()
+    /// Wraps every public read operation.
+    ///
+    /// When called on the top-level value (i.e. not from within a structure or collection), the read starts at the
+    /// beginning of the JSON, and after the read, verifies that no data other than whitespace follows the value.
+    @inline(__always)
+    private func read<R>(_ body: () throws -> R) throws -> R {
+        guard depth == 0 else { return try body() }
+        position = startPosition
+        let result = try body()
+        skipWhitespace()
+        guard position == count else { throw syntaxError("unexpected data after JSON value") }
+        return result
+    }
 
-    private func match(key: String, memberSchemas: [Schema]) throws -> Schema? {
-        memberSchemas.first { memberSchema in
-            if usesJSONNameTrait, let jsonNameTrait = memberSchema.getTrait(JSONNameTrait.self) {
-                jsonNameTrait.name == key
+    private func readStructValue<T: DeserializableStruct>(_ schema: Schema, _ value: inout T) throws {
+        try nullCheck()
+        guard bytes[position] == .openingCurlyBrace else { throw SerializerError("Expected object") }
+        position += 1
+        try enterContainer()
+        defer { depth -= 1 }
+
+        let membersExtension = try schema.getOrCreateExtension(StructureMembersExtension.self)
+        let members = membersExtension.members
+        let names = usesJSONNameTrait ? membersExtension.jsonNames : membersExtension.memberNames
+
+        // Pre-fill members that have the required trait but no default with a zero/false/empty value.
+        for member in membersExtension.requiredMembersWithoutDefault {
+            try value.deserializeMember(member, Self.defaultValueDeserializer)
+        }
+
+        if peek() == .closingCurlyBrace {
+            position += 1
+            return
+        }
+
+        // Members are usually sent in the same order as they are modeled, so the member after the one
+        // last matched is checked first.
+        var expectedIndex = 0
+        while true {
+            guard peek() == .doubleQuote else { throw syntaxError("expected object key") }
+            let memberIndex = try withStringBytes { key in
+                Self.matchMember(key: key, names: names, expectedIndex: expectedIndex)
+            }
+            try expect(.colon, "':'")
+            skipWhitespace()
+            if let memberIndex {
+                expectedIndex = memberIndex + 1
+                if bytes[position] == .n {
+                    // Skip null values in structures
+                    try consumeLiteral("null")
+                } else {
+                    let valueStart = position
+                    try value.deserializeMember(members[memberIndex], self)
+                    // If the member's value was not read, skip it.
+                    if position == valueStart { try skipValue() }
+                }
             } else {
-                memberSchema.id.member == key
+                // No member matches this key; skip its value
+                try skipValue()
+            }
+            switch peek() {
+            case .comma:
+                position += 1
+            case .closingCurlyBrace:
+                position += 1
+                return
+            default:
+                throw syntaxError("expected ',' or '}'")
             }
         }
     }
 
+    private func readListValue<E>(_ consumer: (any ShapeDeserializer) throws -> E) throws -> [E] {
+        try nullCheck()
+        guard bytes[position] == .openingSquareBrace else { throw SerializerError("Expected list") }
+        position += 1
+        try enterContainer()
+        defer { depth -= 1 }
+
+        var list = [E]()
+        if peek() == .closingSquareBrace {
+            position += 1
+            return list
+        }
+        while true {
+            skipWhitespace()
+            let elementStart = position
+            do {
+                let element = try consumer(self)
+                if position == elementStart { try skipValue() }
+                list.append(element)
+            } catch is DecodedNull {
+                // JSON deserializer "tolerates" nulls in non-sparse lists, so the element is left out of the list.
+                // Return to the start of the element & skip it, in case it was partially read.
+                position = elementStart
+                try skipValue()
+            }
+            switch peek() {
+            case .comma:
+                position += 1
+            case .closingSquareBrace:
+                position += 1
+                return list
+            default:
+                throw syntaxError("expected ',' or ']'")
+            }
+        }
+    }
+
+    private func readMapValue<V>(_ consumer: (any ShapeDeserializer) throws -> V) throws -> [String: V] {
+        try nullCheck()
+        guard bytes[position] == .openingCurlyBrace else { throw SerializerError("Expected map") }
+        position += 1
+        try enterContainer()
+        defer { depth -= 1 }
+
+        var map = [String: V]()
+        if peek() == .closingCurlyBrace {
+            position += 1
+            return map
+        }
+        while true {
+            guard peek() == .doubleQuote else { throw syntaxError("expected object key") }
+            let key = try readStringValue()
+            try expect(.colon, "':'")
+            skipWhitespace()
+            let valueStart = position
+            do {
+                map[key] = try consumer(self)
+                if position == valueStart { try skipValue() }
+            } catch is DecodedNull {
+                // JSON deserializer "tolerates" nulls in non-sparse maps, so the key is left out of the map.
+                // Return to the start of the value & skip it, in case it was partially read.
+                // If the key is duplicated, the last value is used, so remove any earlier value.
+                map.removeValue(forKey: key)
+                position = valueStart
+                try skipValue()
+            }
+            switch peek() {
+            case .comma:
+                position += 1
+            case .closingCurlyBrace:
+                position += 1
+                return map
+            default:
+                throw syntaxError("expected ',' or '}'")
+            }
+        }
+    }
+
+    private func readDocumentValue() throws -> any SmithyDocument {
+        switch peek() {
+        case .openingCurlyBrace:
+            return try readDocumentObject()
+        case .openingSquareBrace:
+            return try readDocumentArray()
+        case .doubleQuote:
+            return StringDocument(value: try readStringValue())
+        case .t:
+            try consumeLiteral("true")
+            return BooleanDocument(value: true)
+        case .f:
+            try consumeLiteral("false")
+            return BooleanDocument(value: false)
+        case .n:
+            try consumeLiteral("null")
+            return NullDocument()
+        default:
+            guard let number = try scanNumber() else { throw syntaxError("expected JSON value") }
+            return BigDecimalDocument(value: doubleValue(number))
+        }
+    }
+
+    private func readDocumentObject() throws -> any SmithyDocument {
+        position += 1 // skip '{'
+        try enterContainer()
+        defer { depth -= 1 }
+
+        var object = [String: any SmithyDocument]()
+        if peek() == .closingCurlyBrace {
+            position += 1
+            return StringMapDocument(value: object)
+        }
+        while true {
+            guard peek() == .doubleQuote else { throw syntaxError("expected object key") }
+            let key = try readStringValue()
+            try expect(.colon, "':'")
+            object[key] = try readDocumentValue()
+            switch peek() {
+            case .comma:
+                position += 1
+            case .closingCurlyBrace:
+                position += 1
+                return StringMapDocument(value: object)
+            default:
+                throw syntaxError("expected ',' or '}'")
+            }
+        }
+    }
+
+    private func readDocumentArray() throws -> any SmithyDocument {
+        position += 1 // skip '['
+        try enterContainer()
+        defer { depth -= 1 }
+
+        var array = [any SmithyDocument]()
+        if peek() == .closingSquareBrace {
+            position += 1
+            return ListDocument(value: array)
+        }
+        while true {
+            array.append(try readDocumentValue())
+            switch peek() {
+            case .comma:
+                position += 1
+            case .closingSquareBrace:
+                position += 1
+                return ListDocument(value: array)
+            default:
+                throw syntaxError("expected ',' or ']'")
+            }
+        }
+    }
+
+    private func readIntegerValue<I: FixedWidthInteger>(_ type: I.Type, name: String) throws -> I {
+        try nullCheck()
+        guard let number = try scanNumber() else { throw SerializerError("Expected number") }
+        guard let int64 = int64Value(number), let value = I(exactly: int64) else {
+            throw SerializerError("Number is not \(name)")
+        }
+        return value
+    }
+
+    private func readFloatingPoint() throws -> Double {
+        try nullCheck()
+        if bytes[position] == .doubleQuote {
+            switch try readStringValue() {
+            case "NaN":
+                return .nan
+            case "Infinity":
+                return .infinity
+            case "-Infinity":
+                return -.infinity
+            default:
+                throw SerializerError.floatingPointError
+            }
+        }
+        guard let number = try scanNumber() else { throw SerializerError.floatingPointError }
+        return doubleValue(number)
+    }
+
+    // MARK: - Strings
+
+    /// Reads the JSON string at the current position and returns it as a Swift `String`.
+    ///
+    /// The current position must be on the opening double quote of the string.
+    private func readStringValue() throws -> String {
+        // Bytes from withStringBytes are already validated as UTF-8, so decoding cannot fail.
+        // swiftlint:disable:next optional_data_string_conversion
+        try withStringBytes { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// Reads the JSON string at the current position, and passes its unescaped UTF-8 bytes to `body`.
+    ///
+    /// The bytes passed to `body` have been validated as UTF-8, and are only valid for the duration of the call.
+    /// The current position must be on the opening double quote of the string.
+    /// After this method returns, the current position is just past the closing double quote.
+    private func withStringBytes<R>(_ body: (UnsafeBufferPointer<UInt8>) throws -> R) throws -> R {
+        position += 1 // skip the opening double quote
+        let start = position
+        var highBits: UInt8 = 0
+        while true {
+            let byte = bytes[position]
+            if byte == .doubleQuote {
+                // The string has no escape sequences, so its bytes may be passed to body without copying.
+                let stringBytes = UnsafeBufferPointer(start: bytes + start, count: position - start)
+                if highBits >= 0x80 { try Self.validateUTF8(stringBytes) }
+                position += 1
+                return try body(stringBytes)
+            } else if byte == .backslash {
+                // The string has escape sequences, so it is unescaped into a separate buffer.
+                var unescaped = [UInt8](UnsafeBufferPointer(start: bytes + start, count: position - start))
+                try readEscapedString(into: &unescaped, highBits: highBits)
+                return try unescaped.withUnsafeBufferPointer(body)
+            } else if byte < 0x20 {
+                // Control characters, including the zero sentinel at the end of the data, must be escaped.
+                throw syntaxError("unescaped control character in string")
+            }
+            highBits |= byte
+            position += 1
+        }
+    }
+
+    /// Reads the remainder of a JSON string that contains escape sequences, appending its unescaped bytes to
+    /// `unescaped`.
+    ///
+    /// The current position must be on a backslash within the string.
+    private func readEscapedString(into unescaped: inout [UInt8], highBits: UInt8) throws {
+        var highBits = highBits
+        while true {
+            let byte = bytes[position]
+            switch byte {
+            case .doubleQuote:
+                position += 1
+                if highBits >= 0x80 { try unescaped.withUnsafeBufferPointer(Self.validateUTF8) }
+                return
+            case .backslash:
+                position += 1
+                let escaped = bytes[position]
+                switch escaped {
+                case .doubleQuote, .backslash, .forwardSlash: unescaped.append(escaped)
+                case .b: unescaped.append(.backspace)
+                case .f: unescaped.append(.formFeed)
+                case .n: unescaped.append(.lineFeed)
+                case .r: unescaped.append(.carriageReturn)
+                case .t: unescaped.append(.tab)
+                case .u:
+                    position += 1
+                    let scalar = try readUnicodeEscape()
+                    UTF8.encode(scalar) { unescaped.append($0) }
+                    continue // readUnicodeEscape() leaves the position after the escape sequence
+                default:
+                    // Don't advance; the position may be on the zero sentinel.
+                    throw syntaxError("invalid escape sequence in string")
+                }
+                position += 1
+            case 0..<0x20:
+                throw syntaxError("unescaped control character in string")
+            default:
+                highBits |= byte
+                unescaped.append(byte)
+                position += 1
+            }
+        }
+    }
+
+    /// Reads the four hex digits of a `\u` escape, plus a following `\u` escape if the first is a UTF-16 high
+    /// surrogate, and returns the Unicode scalar they represent.
+    ///
+    /// The current position must be on the first hex digit.  An unpaired surrogate is replaced with U+FFFD.
+    private func readUnicodeEscape() throws -> Unicode.Scalar {
+        let first = try readHex4()
+        switch first {
+        case 0xD800...0xDBFF:
+            // High surrogate; must be followed by a low surrogate to form a scalar.
+            guard bytes[position] == .backslash, bytes[position + 1] == .u else { return "\u{FFFD}" }
+            let savedPosition = position
+            position += 2
+            let second = try readHex4()
+            guard (0xDC00...0xDFFF).contains(second) else {
+                // Not a low surrogate.  Return to the second escape, so it is read separately.
+                position = savedPosition
+                return "\u{FFFD}"
+            }
+            let value = 0x10000 + ((first - 0xD800) << 10) + (second - 0xDC00)
+            return Unicode.Scalar(value) ?? "\u{FFFD}"
+        case 0xDC00...0xDFFF:
+            // Unpaired low surrogate
+            return "\u{FFFD}"
+        default:
+            return Unicode.Scalar(first) ?? "\u{FFFD}"
+        }
+    }
+
+    /// Reads four hex digits and returns their value.
+    private func readHex4() throws -> UInt32 {
+        var value: UInt32 = 0
+        for _ in 0..<4 {
+            let byte = bytes[position]
+            let digit: UInt8
+            switch byte {
+            case .digit0 ... .digit9: digit = byte - .digit0
+            case .A ... .F: digit = byte - .A + 10
+            case .a ... .f: digit = byte - .a + 10
+            default: throw syntaxError("invalid \\u escape sequence in string")
+            }
+            value = value << 4 | UInt32(digit)
+            position += 1
+        }
+        return value
+    }
+
+    /// Throws if the passed bytes are not valid UTF-8.
+    private static func validateUTF8(_ bytes: UnsafeBufferPointer<UInt8>) throws {
+        var index = 0
+        let count = bytes.count
+        while index < count {
+            let lead = bytes[index]
+            if lead < 0x80 {
+                index += 1
+                continue
+            }
+            let length: Int
+            var secondMin: UInt8 = 0x80
+            var secondMax: UInt8 = 0xBF
+            switch lead {
+            case 0xC2...0xDF:
+                length = 2
+            case 0xE0:
+                length = 3
+                secondMin = 0xA0
+            case 0xE1...0xEC, 0xEE...0xEF:
+                length = 3
+            case 0xED:
+                length = 3
+                secondMax = 0x9F // exclude UTF-16 surrogates
+            case 0xF0:
+                length = 4
+                secondMin = 0x90
+            case 0xF1...0xF3:
+                length = 4
+            case 0xF4:
+                length = 4
+                secondMax = 0x8F // exclude scalars above U+10FFFF
+            default:
+                throw SerializerError("String is not valid UTF-8")
+            }
+            guard index + length <= count, (secondMin...secondMax).contains(bytes[index + 1]) else {
+                throw SerializerError("String is not valid UTF-8")
+            }
+            for offset in 2..<length where !(0x80...0xBF).contains(bytes[index + offset]) {
+                throw SerializerError("String is not valid UTF-8")
+            }
+            index += length
+        }
+    }
+
+    /// Returns the index of the member whose name matches `key`, or `nil` if there is none.
+    private static func matchMember(key: UnsafeBufferPointer<UInt8>, names: [[UInt8]?], expectedIndex: Int) -> Int? {
+        if expectedIndex < names.count, let name = names[expectedIndex], equal(name, key) { return expectedIndex }
+        for index in names.indices where index != expectedIndex {
+            if let name = names[index], equal(name, key) { return index }
+        }
+        return nil
+    }
+
+    @inline(__always)
+    private static func equal(_ name: [UInt8], _ key: UnsafeBufferPointer<UInt8>) -> Bool {
+        guard name.count == key.count else { return false }
+        return name.withUnsafeBufferPointer { name in
+            for index in 0..<name.count where name[index] != key[index] { return false }
+            return true
+        }
+    }
+
+    // MARK: - Numbers
+
+    /// The location of a JSON number in the JSON data.
+    private struct Number {
+        let start: Int
+        let end: Int
+
+        /// `true` if the number has no fraction or exponent.
+        let isInteger: Bool
+    }
+
+    /// Scans the JSON number at the current position, and returns its location in the JSON bytes.
+    ///
+    /// Returns `nil` without changing position if the current position is not the start of a number.
+    /// Throws if the number is not valid JSON.  When this method returns, the position is just past the number.
+    private func scanNumber() throws -> Number? {
+        skipWhitespace()
+        let start = position
+        if bytes[position] == .minus { position += 1 }
+        switch bytes[position] {
+        case .digit0:
+            position += 1
+        case .digit1 ... .digit9:
+            position += 1
+            skipDigits()
+        default:
+            guard position == start else { throw syntaxError("invalid number") }
+            return nil
+        }
+        var isInteger = true
+        if bytes[position] == .period {
+            isInteger = false
+            position += 1
+            guard Self.isDigit(bytes[position]) else { throw syntaxError("invalid number") }
+            skipDigits()
+        }
+        if bytes[position] == .e || bytes[position] == .E {
+            isInteger = false
+            position += 1
+            if bytes[position] == .plus || bytes[position] == .minus { position += 1 }
+            guard Self.isDigit(bytes[position]) else { throw syntaxError("invalid number") }
+            skipDigits()
+        }
+        return Number(start: start, end: position, isInteger: isInteger)
+    }
+
+    @inline(__always)
+    private func skipDigits() {
+        while Self.isDigit(bytes[position]) { position += 1 }
+    }
+
+    @inline(__always)
+    private static func isDigit(_ byte: UInt8) -> Bool {
+        byte >= .digit0 && byte <= .digit9
+    }
+
+    /// Returns the value of the number as an `Int64`, or `nil` if it is out of range.
+    ///
+    /// A number with a fraction or exponent is truncated toward zero, the same as `NSNumber.int64Value`.
+    private func int64Value(_ number: Number) -> Int64? {
+        guard number.isInteger else {
+            return Int64(exactly: doubleValue(number).rounded(.towardZero))
+        }
+        var index = number.start
+        let isNegative = bytes[index] == .minus
+        if isNegative { index += 1 }
+        var value: Int64 = 0
+        while index < number.end {
+            let digit = Int64(bytes[index] - .digit0)
+            let (product, productOverflow) = value.multipliedReportingOverflow(by: 10)
+            let (sum, sumOverflow) = isNegative
+                ? product.subtractingReportingOverflow(digit)
+                : product.addingReportingOverflow(digit)
+            if productOverflow || sumOverflow { return nil }
+            value = sum
+            index += 1
+        }
+        return value
+    }
+
+    /// Returns the value of the number as a `Double`.
+    private func doubleValue(_ number: Number) -> Double {
+        // An integer of 15 or fewer characters is less than 2^53, so it converts exactly.
+        if number.isInteger, number.end - number.start <= 15, let int64 = int64Value(number) {
+            return Double(int64)
+        }
+        // A validated JSON number is ASCII, so decoding cannot fail.
+        // swiftlint:disable:next optional_data_string_conversion
+        let string = String(
+            decoding: UnsafeBufferPointer(start: bytes + number.start, count: number.end - number.start),
+            as: UTF8.self
+        )
+        // The number has already been validated as a JSON number, which Double's initializer always accepts.
+        return Double(string) ?? .nan
+    }
+
+    // MARK: - Skipping & validation
+
+    /// Skips the JSON value at the current position, validating it in the process.
+    private func skipValue() throws {
+        switch peek() {
+        case .openingCurlyBrace:
+            position += 1
+            try enterContainer()
+            defer { depth -= 1 }
+            if peek() == .closingCurlyBrace {
+                position += 1
+                return
+            }
+            while true {
+                guard peek() == .doubleQuote else { throw syntaxError("expected object key") }
+                try withStringBytes { _ in }
+                try expect(.colon, "':'")
+                try skipValue()
+                switch peek() {
+                case .comma:
+                    position += 1
+                case .closingCurlyBrace:
+                    position += 1
+                    return
+                default:
+                    throw syntaxError("expected ',' or '}'")
+                }
+            }
+        case .openingSquareBrace:
+            position += 1
+            try enterContainer()
+            defer { depth -= 1 }
+            if peek() == .closingSquareBrace {
+                position += 1
+                return
+            }
+            while true {
+                try skipValue()
+                switch peek() {
+                case .comma:
+                    position += 1
+                case .closingSquareBrace:
+                    position += 1
+                    return
+                default:
+                    throw syntaxError("expected ',' or ']'")
+                }
+            }
+        case .doubleQuote:
+            try withStringBytes { _ in }
+        case .t:
+            try consumeLiteral("true")
+        case .f:
+            try consumeLiteral("false")
+        case .n:
+            try consumeLiteral("null")
+        default:
+            guard try scanNumber() != nil else { throw syntaxError("expected JSON value") }
+        }
+    }
+
+    /// Counts the elements of the JSON array, or members of the JSON object, at the current position.
+    ///
+    /// Returns `-1` if the value at the current position is not an array or object.
+    private func countContainerElements() throws -> Int {
+        let isObject: Bool
+        switch peek() {
+        case .openingCurlyBrace: isObject = true
+        case .openingSquareBrace: isObject = false
+        default: return -1
+        }
+        position += 1
+        try enterContainer()
+        defer { depth -= 1 }
+        let closingBrace: UInt8 = isObject ? .closingCurlyBrace : .closingSquareBrace
+        if peek() == closingBrace { return 0 }
+        var elementCount = 0
+        while true {
+            if isObject {
+                guard peek() == .doubleQuote else { throw syntaxError("expected object key") }
+                try withStringBytes { _ in }
+                try expect(.colon, "':'")
+            }
+            try skipValue()
+            elementCount += 1
+            switch peek() {
+            case .comma:
+                position += 1
+            case closingBrace:
+                return elementCount
+            default:
+                throw syntaxError("expected ',' or closing brace")
+            }
+        }
+    }
+
+    // MARK: - Tokens
+
+    @inline(__always)
+    private func skipWhitespace() {
+        while true {
+            switch bytes[position] {
+            case .space, .lineFeed, .carriageReturn, .tab:
+                position += 1
+            default:
+                return
+            }
+        }
+    }
+
+    /// Skips whitespace, then returns the byte at the current position without consuming it.
+    @inline(__always)
+    private func peek() -> UInt8 {
+        skipWhitespace()
+        return bytes[position]
+    }
+
+    /// Skips whitespace, then consumes the expected byte, throwing if a different byte is found.
+    @inline(__always)
+    private func expect(_ byte: UInt8, _ description: String) throws {
+        guard peek() == byte else { throw syntaxError("expected \(description)") }
+        position += 1
+    }
+
+    /// Consumes the passed literal (`true`, `false`, or `null`), throwing if it is not at the current position.
+    private func consumeLiteral(_ literal: StaticString) throws {
+        let literalBytes = UnsafeBufferPointer(start: literal.utf8Start, count: literal.utf8CodeUnitCount)
+        // Comparison stops at the first mismatch, so the zero sentinel is never read past.
+        for byte in literalBytes {
+            guard bytes[position] == byte else { throw syntaxError("invalid literal") }
+            position += 1
+        }
+    }
+
+    /// If the value at the current position is `null`, consumes it and throws `DecodedNull`.
+    ///
+    /// When this method returns, the current position is on the first byte of the (non-null) value.
+    @inline(__always)
     private func nullCheck() throws {
-        if case .null = self.value {
+        if peek() == .n {
+            try consumeLiteral("null")
             throw DecodedNull()
         }
     }
+
+    @inline(__always)
+    private func enterContainer() throws {
+        guard depth < Self.maxDepth else {
+            throw SerializerError("JSON exceeds the maximum nesting depth of \(Self.maxDepth)")
+        }
+        depth += 1
+    }
+
+    private func syntaxError(_ description: String) -> SerializerError {
+        if position >= count {
+            SerializerError("Invalid JSON: unexpected end of data")
+        } else {
+            SerializerError("Invalid JSON at byte offset \(position): \(description)")
+        }
+    }
+
+    /// Supplies zero/false/empty values for `@required` members that have no `@default`.
+    private static let defaultValueDeserializer = DefaultValueDeserializer()
 }
 
 extension SerializerError {
     static var floatingPointError: Self { SerializerError("Expected number, NaN, Infinity, -Infinity") }
+}
+
+// ASCII (and UTF-8) values for significant characters in JSON
+private extension UInt8 {
+    static let backspace: UInt8 = 0x08
+    static let tab: UInt8 = 0x09
+    static let lineFeed: UInt8 = 0x0A
+    static let formFeed: UInt8 = 0x0C
+    static let carriageReturn: UInt8 = 0x0D
+    static let space: UInt8 = 0x20
+    static let doubleQuote: UInt8 = 0x22
+    static let plus: UInt8 = 0x2B
+    static let comma: UInt8 = 0x2C
+    static let minus: UInt8 = 0x2D
+    static let period: UInt8 = 0x2E
+    static let forwardSlash: UInt8 = 0x2F
+    static let digit0: UInt8 = 0x30
+    static let digit1: UInt8 = 0x31
+    static let digit9: UInt8 = 0x39
+    static let colon: UInt8 = 0x3A
+    static let A: UInt8 = 0x41
+    static let E: UInt8 = 0x45
+    static let F: UInt8 = 0x46
+    static let openingSquareBrace: UInt8 = 0x5B
+    static let backslash: UInt8 = 0x5C
+    static let closingSquareBrace: UInt8 = 0x5D
+    static let a: UInt8 = 0x61
+    static let b: UInt8 = 0x62
+    static let e: UInt8 = 0x65
+    static let f: UInt8 = 0x66
+    static let n: UInt8 = 0x6E
+    static let r: UInt8 = 0x72
+    static let t: UInt8 = 0x74
+    static let u: UInt8 = 0x75
+    static let openingCurlyBrace: UInt8 = 0x7B
+    static let closingCurlyBrace: UInt8 = 0x7D
 }
