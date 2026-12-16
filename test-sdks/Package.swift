@@ -22,6 +22,7 @@ let package = Package(
         // Run bash script ./scripts/codegen.sh from smithy-swift root to generate or regenerate these files
         testSDKPackage("AWSJSON"),
         testSDKPackage("AWSJSONEventStream"),
+        testSDKPackage("BigNum"),
         testSDKPackage("EndpointBDD"),
         testSDKPackage("EventStream"),
         testSDKPackage("HTTPBindings"),
@@ -53,6 +54,7 @@ let package = Package(
                 .product(name: "SmithyCBOR", package: "smithy-swift"),
                 .product(name: "Smithy", package: "smithy-swift"),
                 .product(name: "AwsCommonRuntimeKit", package: "aws-crt-swift"),
+                testSDKProduct("BigNum"),
                 testSDKProduct("MaxRecursion"),
                 testSDKProduct("NullTolerance"),
             ]
@@ -79,6 +81,7 @@ let package = Package(
                 .product(name: "SmithyTimestamps", package: "smithy-swift"),
                 .product(name: "SmithyTestUtil", package: "smithy-swift"),
                 testSDKProduct("AWSJSON"),
+                testSDKProduct("BigNum"),
                 testSDKProduct("JSONName"),
                 testSDKProduct("NullTolerance"),
                 testSDKProduct("MaxRecursion"),
@@ -216,6 +219,7 @@ let package = Package(
                 .product(name: "Smithy", package: "smithy-swift"),
                 .product(name: "SmithyJSON", package: "smithy-swift"),
                 .product(name: "SmithyTimestamps", package: "smithy-swift"),
+                testSDKProduct("BigNum"),
                 testSDKProduct("HTTPBindings"),
                 testSDKProduct("HTTPHeader"),
                 testSDKProduct("HTTPLabel"),

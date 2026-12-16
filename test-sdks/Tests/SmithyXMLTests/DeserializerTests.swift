@@ -44,8 +44,8 @@ final class DeserializerTests: XCTestCase {
         XCTAssertEqual(shape.long, 9007199254740993)
         XCTAssertEqual(shape.float, 1.5)
         XCTAssertEqual(shape.double, -2.25)
-        XCTAssertEqual(shape.bigInteger, 123456789012)
-        XCTAssertEqual(shape.bigDecimal, 1.25)
+        XCTAssertEqual(shape.bigInteger, try BigInteger("123456789012"))
+        XCTAssertEqual(shape.bigDecimal, try BigDecimal("1.25"))
         XCTAssertEqual(shape.blob, Data("value".utf8))
         XCTAssertEqual(shape.dateTime, Date(timeIntervalSince1970: 1398796238))
         XCTAssertEqual(shape.epochSeconds!.timeIntervalSince1970, 1398796238.123, accuracy: 0.0005)
@@ -625,8 +625,8 @@ private struct TestShape: DeserializableStruct {
     var long: Int64?
     var float: Float?
     var double: Double?
-    var bigInteger: Int64?
-    var bigDecimal: Double?
+    var bigInteger: BigInteger?
+    var bigDecimal: BigDecimal?
     var blob: Data?
     var dateTime: Date?
     var epochSeconds: Date?

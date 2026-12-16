@@ -34,6 +34,13 @@ public protocol SmithyDocument: Sendable {
     func asBigInteger() throws -> Int64
     func asBigDecimal() throws -> Double
 
+    // Arbitrary-precision numeric accessors.  `asBigInteger()` and `asBigDecimal()` above are limited to the range
+    // and precision of an `Int64` and a `Double`, so use these to read a bigInteger or bigDecimal without loss.
+    // They throw if the value is not numeric, or can't be represented: a bigInteger accessor throws for a number
+    // with a fractional part, and a bigDecimal accessor throws for NaN and infinity.
+    func asBigIntegerValue() throws -> BigInteger
+    func asBigDecimalValue() throws -> BigDecimal
+
     // Protocols that don't support blob serialization like JSON should
     // automatically attempt to base64 decode a string and return it as a blob.
     func asBlob() throws -> Data
@@ -102,6 +109,20 @@ public extension SmithyDocument {
         throw DocumentError.typeMismatch("Expected BigDecimal, got \(self)")
     }
 
+    // The default implementations convert from the narrower accessors, which suits any document that holds an
+    // `Int64` or a `Double` at most.  A document that holds more must implement these itself.
+    func asBigIntegerValue() throws -> BigInteger {
+        try BigInteger("\(try asBigInteger())")
+    }
+
+    func asBigDecimalValue() throws -> BigDecimal {
+        do {
+            return try BigDecimal(double: try asBigDecimal())
+        } catch let error as ClientError {
+            throw DocumentError.numberOverflow("\(error)")
+        }
+    }
+
     func asBlob() throws -> Data {
         throw DocumentError.typeMismatch("Expected blob, got \(self)")
     }
@@ -150,11 +171,15 @@ extension SmithyDocument {
         case (.float, .float):
             return (try? lhs.asFloat() == rhs.asFloat()) ?? false
         case (.bigDecimal, .bigDecimal), (.bigDecimal, .double), (.double, .bigDecimal), (.double, .double):
-            // bigDecimal and double are interchangeably compared since they're the same underlying type
+            // bigDecimal and double are interchangeably compared by value, regardless of scale
+            if let lhsDecimal = try? lhs.asBigDecimalValue(), let rhsDecimal = try? rhs.asBigDecimalValue() {
+                return lhsDecimal.isNumericallyEqual(to: rhsDecimal)
+            }
+            // NaN and infinity can't be a BigDecimal
             return (try? lhs.asBigDecimal() == rhs.asBigDecimal()) ?? false
         case (.bigInteger, .bigInteger), (.long, .bigInteger), (.bigInteger, .long), (.long, .long):
-            // bigInteger and long are interchangeably compared since they're the same underlying type
-            return (try? lhs.asBigInteger() == rhs.asBigInteger()) ?? false
+            // bigInteger and long are interchangeably compared since they're both integers
+            return (try? lhs.asBigIntegerValue() == rhs.asBigIntegerValue()) ?? false
         case (.list, .list):
             guard let lhsList = try? lhs.asList(), let rhsList = try? rhs.asList() else { return false }
             guard lhsList.count == rhsList.count else { return false }

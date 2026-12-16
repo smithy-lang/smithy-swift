@@ -33,6 +33,7 @@ val testSDKs = listOf(
     TestSDK("AWSJSON"),
     // Its operations come from the protocol test corpus, & carry event stream tests ported to awsJson1_0.
     TestSDK("AWSJSONEventStream", removeUnusedShapes = false),
+    TestSDK("BigNum", true),
     TestSDK("EndpointBDD"),
     TestSDK("EventStream"),
     TestSDK("JSONName"),
