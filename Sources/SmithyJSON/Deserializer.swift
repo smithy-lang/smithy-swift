@@ -28,9 +28,26 @@ import protocol SmithySerialization.ShapeDeserializer
 public final class Deserializer: ShapeDeserializer {
     let value: JSONValue
     let usesJSONNameTrait: Bool
+    let usesStringsForBigNumbers: Bool
+    let ignoresTimestampFormatTrait: Bool
 
-    public init(usesJSONNameTrait: Bool, data: Data) throws {
+    /// Creates a JSON deserializer.
+    /// - Parameters:
+    ///   - usesJSONNameTrait: Whether member names are taken from the `jsonName` trait, when present.
+    ///   - usesStringsForBigNumbers: Whether `bigInteger` and `bigDecimal` values may be read from JSON strings,
+    ///     which must match the `rpcv2Json` grammar for the type.  JSON numbers are accepted either way.
+    ///   - ignoresTimestampFormatTrait: Whether every timestamp is read as epoch-seconds, regardless of the
+    ///     `timestampFormat` trait.
+    ///   - data: The JSON to read.
+    public init(
+        usesJSONNameTrait: Bool,
+        usesStringsForBigNumbers: Bool = false,
+        ignoresTimestampFormatTrait: Bool = false,
+        data: Data
+    ) throws {
         self.usesJSONNameTrait = usesJSONNameTrait
+        self.usesStringsForBigNumbers = usesStringsForBigNumbers
+        self.ignoresTimestampFormatTrait = ignoresTimestampFormatTrait
         guard !data.isEmpty else {
             self.value = .object([:])
             return
@@ -40,9 +57,21 @@ public final class Deserializer: ShapeDeserializer {
         self.value = node
     }
 
-    init(usesJSONNameTrait: Bool, node: JSONValue) {
+    init(usesJSONNameTrait: Bool, usesStringsForBigNumbers: Bool, ignoresTimestampFormatTrait: Bool, node: JSONValue) {
         self.usesJSONNameTrait = usesJSONNameTrait
+        self.usesStringsForBigNumbers = usesStringsForBigNumbers
+        self.ignoresTimestampFormatTrait = ignoresTimestampFormatTrait
         self.value = node
+    }
+
+    /// A deserializer with the same settings as this one, for a value inside this one.
+    private func child(_ node: JSONValue) -> Deserializer {
+        Deserializer(
+            usesJSONNameTrait: usesJSONNameTrait,
+            usesStringsForBigNumbers: usesStringsForBigNumbers,
+            ignoresTimestampFormatTrait: ignoresTimestampFormatTrait,
+            node: node
+        )
     }
 
     public func readStruct<T>(_ schema: Schema, _ value: inout T) throws where T: DeserializableStruct {
@@ -58,7 +87,7 @@ public final class Deserializer: ShapeDeserializer {
         // Iterate over JSON elements of object & call consumer with the appropriate member.
         for (key, val) in object where val != .null { // skip null values in structures
             guard let memberSchema = try match(key: key, memberSchemas: memberSchemas) else { continue }
-            let memberDeserializer = Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: val)
+            let memberDeserializer = child(val)
             try value.deserializeMember(memberSchema, memberDeserializer)
         }
     }
@@ -68,7 +97,7 @@ public final class Deserializer: ShapeDeserializer {
         guard case .list(let list) = value else { throw SerializerError("Expected list") }
         return try list.compactMap {
             do {
-                return try consumer(Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: $0))
+                return try consumer(child($0))
             } catch is DecodedNull {
                 // JSON deserializer "tolerates" nulls in non-sparse lists.
                 // This nil will be compacted out of the returned list.
@@ -82,7 +111,7 @@ public final class Deserializer: ShapeDeserializer {
         guard case .object(let map) = value else { throw SerializerError("Expected map") }
         return try map.compactMapValues {
             do {
-                return try consumer(Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: $0))
+                return try consumer(child($0))
             } catch is DecodedNull {
                 // JSON deserializer "tolerates" nulls in non-sparse maps.
                 // This nil will be compacted out of the returned map.
@@ -169,12 +198,19 @@ public final class Deserializer: ShapeDeserializer {
         }
     }
 
-    // JSON-based protocols write bigInteger & bigDecimal as JSON numbers.  JSONSerialization, which parses them,
-    // may have already rounded a number that doesn't fit its fixed-width types; that loss is accepted in these
-    // protocols, so the number is read from whatever JSONSerialization retained.
+    // JSON-based protocols other than rpcv2Json write bigInteger & bigDecimal as JSON numbers.  JSONSerialization,
+    // which parses them, may have already rounded a number that doesn't fit its fixed-width types; that loss is
+    // accepted in these protocols, so the number is read from whatever JSONSerialization retained.  rpcv2Json writes
+    // them as strings, which keep every digit.
 
     public func readBigInteger(_ schema: Schema) throws -> BigInteger {
         try nullCheck()
+        if usesStringsForBigNumbers, case .string(let string) = value {
+            guard BigNumberGrammar.isBigInteger(string) else {
+                throw SerializerError("String \"\(string)\" is not a bigInteger")
+            }
+            return try BigInteger(string)
+        }
         guard case .number(let number) = value else { throw SerializerError("Expected number") }
 
         // A number that JSONSerialization read as an integer, or as a decimal that it holds exactly, has the
@@ -216,6 +252,12 @@ public final class Deserializer: ShapeDeserializer {
 
     public func readBigDecimal(_ schema: Schema) throws -> BigDecimal {
         try nullCheck()
+        if usesStringsForBigNumbers, case .string(let string) = value {
+            guard BigNumberGrammar.isBigDecimal(string) else {
+                throw SerializerError("String \"\(string)\" is not a bigDecimal")
+            }
+            return try BigDecimal(string)
+        }
         guard case .number(let number) = value else { throw SerializerError("Expected number") }
         let text = number.stringValue
         guard let bigDecimal = try? BigDecimal(text) else { throw SerializerError("Number \(text) is not a decimal") }
@@ -233,14 +275,14 @@ public final class Deserializer: ShapeDeserializer {
         case .object(let object):
             let mapValueSchema = schema.value
             let documentObject = try object.mapValues { value in
-                let deserializer = Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: value)
+                let deserializer = child(value)
                 return try deserializer.readDocument(mapValueSchema)
             }
             return StringMapDocument(value: documentObject)
         case .list(let list):
             let listMemberSchema = schema.member
             let documentList = try list.map { value in
-                let deserializer = Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: value)
+                let deserializer = child(value)
                 return try deserializer.readDocument(listMemberSchema)
             }
             return ListDocument(value: documentList)
@@ -261,7 +303,9 @@ public final class Deserializer: ShapeDeserializer {
 
     public func readTimestamp(_ schema: Schema) throws -> Date {
         try nullCheck()
-        let timestampFormat = schema.getTrait(TimestampFormatTrait.self)?.format ?? .epochSeconds
+        let timestampFormat: TimestampFormat = ignoresTimestampFormatTrait
+            ? .epochSeconds
+            : schema.getTrait(TimestampFormatTrait.self)?.format ?? .epochSeconds
         switch timestampFormat {
         case .dateTime, .httpDate:
             return try readTimestampString(format: timestampFormat, value: self.value)

@@ -19,6 +19,7 @@ import software.amazon.smithy.model.shapes.UnionShape
 import software.amazon.smithy.model.traits.ErrorTrait
 import software.amazon.smithy.model.traits.HttpLabelTrait
 import software.amazon.smithy.protocol.traits.Rpcv2CborTrait
+import software.amazon.smithy.protocol.traits.Rpcv2JsonTrait
 import software.amazon.smithy.protocoltests.traits.AppliesTo
 import software.amazon.smithy.protocoltests.traits.eventstream.Event
 import software.amazon.smithy.protocoltests.traits.eventstream.EventHeaderValue
@@ -473,6 +474,7 @@ class EventStreamTestGenerator(
         private fun protocolResponseHeaders(): Map<String, String> =
             when (test.protocol) {
                 Rpcv2CborTrait.ID -> mapOf("smithy-protocol" to "rpc-v2-cbor")
+                Rpcv2JsonTrait.ID -> mapOf("smithy-protocol" to "rpc-v2-json")
                 else -> mapOf()
             }
 

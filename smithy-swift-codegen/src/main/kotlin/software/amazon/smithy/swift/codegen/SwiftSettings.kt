@@ -21,6 +21,7 @@ import software.amazon.smithy.model.shapes.ServiceShape
 import software.amazon.smithy.model.shapes.Shape
 import software.amazon.smithy.model.shapes.ShapeId
 import software.amazon.smithy.protocol.traits.Rpcv2CborTrait
+import software.amazon.smithy.protocol.traits.Rpcv2JsonTrait
 import software.amazon.smithy.swift.codegen.utils.clientName
 import software.amazon.smithy.swift.codegen.utils.sdkId
 import java.util.logging.Logger
@@ -33,6 +34,7 @@ import kotlin.streams.toList
 private val DEFAULT_PROTOCOL_RESOLUTION_PRIORITY =
     listOf<ShapeId>(
         Rpcv2CborTrait.ID,
+        Rpcv2JsonTrait.ID,
         AwsJson1_0Trait.ID,
         AwsJson1_1Trait.ID,
         RestJson1Trait.ID,

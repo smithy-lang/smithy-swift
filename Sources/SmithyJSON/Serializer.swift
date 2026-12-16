@@ -14,6 +14,7 @@ import enum Smithy.Prelude
 @_spi(SchemaBasedSerde)
 import class Smithy.Schema
 import enum Smithy.ShapeType
+import enum Smithy.TimestampFormat
 @_spi(SchemaBasedSerde)
 import class Smithy.TimestampFormatTrait
 @_spi(SchemaBasedSerde)
@@ -57,11 +58,25 @@ public final class Serializer: ShapeSerializer {
     private static let negativeInfinity = "\"-Infinity\"".utf8
 
     let usesJSONNameTrait: Bool
+    let usesStringsForBigNumbers: Bool
+    let ignoresTimestampFormatTrait: Bool
     private var _data: [UInt8]
     private var _needsComma = false
 
-    public init(usesJSONNameTrait: Bool) {
+    /// Creates a JSON serializer.
+    /// - Parameters:
+    ///   - usesJSONNameTrait: Whether member names are taken from the `jsonName` trait, when present.
+    ///   - usesStringsForBigNumbers: Whether `bigInteger` and `bigDecimal` values are written as JSON strings.
+    ///   - ignoresTimestampFormatTrait: Whether every timestamp is written as epoch-seconds, regardless of the
+    ///     `timestampFormat` trait.
+    public init(
+        usesJSONNameTrait: Bool,
+        usesStringsForBigNumbers: Bool = false,
+        ignoresTimestampFormatTrait: Bool = false
+    ) {
         self.usesJSONNameTrait = usesJSONNameTrait
+        self.usesStringsForBigNumbers = usesStringsForBigNumbers
+        self.ignoresTimestampFormatTrait = ignoresTimestampFormatTrait
         // 64KB is reserved to allow for additions to data without requiring copy to a new buffer
         self._data = [UInt8]()
         self._data.reserveCapacity(65536)
@@ -169,13 +184,19 @@ public final class Serializer: ShapeSerializer {
     }
 
     public func writeBigInteger(_ schema: Schema, _ value: BigInteger) throws {
-        try writeCommaAndStructureKeyIfNeeded(schema)
-        _data.append(contentsOf: try value.toString().utf8)
+        try writeBigNumber(schema, try value.toString())
     }
 
     public func writeBigDecimal(_ schema: Schema, _ value: BigDecimal) throws {
+        try writeBigNumber(schema, usesStringsForBigNumbers ? value.decimalString() : try value.toString())
+    }
+
+    private func writeBigNumber(_ schema: Schema, _ text: String) throws {
         try writeCommaAndStructureKeyIfNeeded(schema)
-        _data.append(contentsOf: try value.toString().utf8)
+        // The text is only digits, signs, a decimal point and an exponent, so a string needs no escaping.
+        if usesStringsForBigNumbers { _data.append(Self.doubleQuote) }
+        _data.append(contentsOf: text.utf8)
+        if usesStringsForBigNumbers { _data.append(Self.doubleQuote) }
     }
 
     public func writeString(_ schema: Schema, _ value: String) throws {
@@ -246,7 +267,9 @@ public final class Serializer: ShapeSerializer {
 
     public func writeTimestamp(_ schema: Schema, _ value: Date) throws {
         // Get the timestamp format
-        let timestampFormat = schema.traits.getTrait(TimestampFormatTrait.self)?.format ?? .epochSeconds
+        let timestampFormat: TimestampFormat = ignoresTimestampFormatTrait
+            ? .epochSeconds
+            : schema.traits.getTrait(TimestampFormatTrait.self)?.format ?? .epochSeconds
 
         // Depending on format, timestamp is written either as a string or double.
         switch timestampFormat {

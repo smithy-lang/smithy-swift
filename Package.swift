@@ -37,6 +37,7 @@ let package = Package(
         .library(name: "SmithyAWSQuery", targets: ["SmithyAWSQuery"]),
         .library(name: "SmithyEC2Query", targets: ["SmithyEC2Query"]),
         .library(name: "SmithyRPCv2CBOR", targets: ["SmithyRPCv2CBOR"]),
+        .library(name: "SmithyRPCv2JSON", targets: ["SmithyRPCv2JSON"]),
         .library(name: "ClientRuntime", targets: ["ClientRuntime"]),
         .library(name: "SmithyRetriesAPI", targets: ["SmithyRetriesAPI"]),
         .library(name: "SmithyRetries", targets: ["SmithyRetries"]),
@@ -392,6 +393,19 @@ var runtimeTargets: [PackageDescription.Target] {
                 "Smithy",
                 "SmithySerialization",
                 "SmithyCBOR",
+                "SmithyHTTPAPI",
+                "SmithyEventStreams",
+                "SmithyEventStreamsAPI",
+                "SmithyEventStreamsAuthAPI",
+            ]
+        ),
+        .target(
+            name: "SmithyRPCv2JSON",
+            dependencies: [
+                "ClientRuntime",
+                "Smithy",
+                "SmithySerialization",
+                "SmithyJSON",
                 "SmithyHTTPAPI",
                 "SmithyEventStreams",
                 "SmithyEventStreamsAPI",

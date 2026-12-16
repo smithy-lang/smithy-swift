@@ -135,6 +135,32 @@ public struct BigDecimal: Hashable, CustomStringConvertible, Sendable {
         return (mantissa.isNegative, String(digits[...lastNonZero]), exponent + trailingZeros)
     }
 
+    /// The value as Java's `BigDecimal.toString()` writes it, for example `"1.50"`, `"0.001"` or `"1.5E+12"`.
+    ///
+    /// Plain notation is used when the exponent is not positive and the most significant digit is no more than six
+    /// places right of the decimal point; otherwise the value is written in scientific notation.  Either way the
+    /// scale is kept, so parsing the text gives back the same mantissa and exponent.
+    package func decimalString() -> String {
+        let digits = mantissa.digits
+        let sign = mantissa.isNegative ? "-" : ""
+        guard exponent != 0 else { return sign + digits }
+
+        let digitCount = Int64(digits.count)
+        if exponent < 0, exponent >= -digitCount - 5 {
+            let fractionCount = Int(-exponent)
+            guard fractionCount < digits.count else {
+                return sign + "0." + String(repeating: "0", count: fractionCount - digits.count) + digits
+            }
+            let point = digits.index(digits.endIndex, offsetBy: -fractionCount)
+            return sign + digits[..<point] + "." + digits[point...]
+        }
+
+        let (adjusted, overflow) = exponent.addingReportingOverflow(digitCount - 1)
+        guard !overflow else { return sign + digits + "E+\(exponent)" }
+        let fraction = digits.count > 1 ? "." + digits.dropFirst() : ""
+        return sign + digits.prefix(1) + fraction + "E" + (adjusted >= 0 ? "+" : "") + "\(adjusted)"
+    }
+
     /// The representation `<mantissa>e<exponent>`, for example `"12345e-2"`.
     public func toString() throws -> String {
         description

@@ -631,6 +631,47 @@ MyStruct(
     }
 
     @Test
+    fun `it renders strings with Swift escapes`() {
+        val member =
+            MemberShape
+                .builder()
+                .id("foo.bar#MyStruct\$stringMember")
+                .target("smithy.api#String")
+                .build()
+        val struct =
+            StructureShape
+                .builder()
+                .id("foo.bar#MyStruct")
+                .addMember(member)
+                .build()
+        val model =
+            Model
+                .assembler()
+                .addShapes(struct, member)
+                .assemble()
+                .unwrap()
+
+        val provider: SymbolProvider = SwiftCodegenPlugin.createSymbolProvider(model, model.defaultSettings())
+        val structShape = model.expectShape(ShapeId.from("foo.bar#MyStruct"))
+        val writer = SwiftWriter("test", moduleName = "TestModule")
+        val params =
+            Node
+                .objectNodeBuilder()
+                .withMember("stringMember", "quote \" backslash \\ newline \n tab \t control \u0001 astral \ud83d\ude00")
+                .build()
+
+        ShapeValueGenerator(model, provider).writeShapeValueInline(writer, structShape, params)
+        val contents = writer.toString()
+
+        val expected = """
+MyStruct(
+    stringMember: "quote \" backslash \\ newline \n tab \t control \u{1} astral 😀"
+)
+"""
+        contents.shouldContainOnlyOnce(expected)
+    }
+
+    @Test
     fun `it renders struct with BigInteger and BigDecimal`() {
         val member1 =
             MemberShape
