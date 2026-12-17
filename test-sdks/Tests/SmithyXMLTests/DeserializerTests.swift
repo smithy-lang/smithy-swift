@@ -44,8 +44,8 @@ final class DeserializerTests: XCTestCase {
         XCTAssertEqual(shape.long, 9007199254740993)
         XCTAssertEqual(shape.float, 1.5)
         XCTAssertEqual(shape.double, -2.25)
-        XCTAssertEqual(shape.bigInteger, 123456789012)
-        XCTAssertEqual(shape.bigDecimal, 1.25)
+        XCTAssertEqual(shape.bigInteger, try BigInteger("123456789012"))
+        XCTAssertEqual(shape.bigDecimal, try BigDecimal("1.25"))
         XCTAssertEqual(shape.blob, Data("value".utf8))
         XCTAssertEqual(shape.dateTime, Date(timeIntervalSince1970: 1398796238))
         XCTAssertEqual(shape.epochSeconds!.timeIntervalSince1970, 1398796238.123, accuracy: 0.0005)
@@ -528,6 +528,58 @@ final class DeserializerTests: XCTestCase {
         XCTAssertEqual(shape.flattenedMap, ["a": "3", "b": "2"])
     }
 
+    // MARK: - Interleaved flattened members
+
+    // S3 ListObjectVersions returns <Version> & <DeleteMarker> elements in key order, so the runs of
+    // the two flattened lists are interleaved.  See https://github.com/aws/smithy-go/issues/770.
+    func test_flattened_itCombinesRunsOfFlattenedListsOfStructuresInterleavedWithEachOther() throws {
+        let xml = """
+        <TestShape>
+            <Version><string>v1</string></Version>
+            <DeleteMarker><string>m1</string></DeleteMarker>
+            <Version><string>v2</string></Version>
+            <Version><string>v3</string></Version>
+            <DeleteMarker><string>m2</string></DeleteMarker>
+        </TestShape>
+        """
+        let shape = try deserialize(xml)
+
+        XCTAssertEqual(shape.versions?.map(\.string), ["v1", "v2", "v3"])
+        XCTAssertEqual(shape.deleteMarkers?.map(\.string), ["m1", "m2"])
+    }
+
+    func test_flattened_itCombinesRunsOfAFlattenedMapInterleavedWithAFlattenedList() throws {
+        let xml = """
+        <TestShape>
+            <flatMap><key>a</key><value>1</value></flatMap>
+            <flatItem>x</flatItem>
+            <flatMap><key>b</key><value>2</value></flatMap>
+            <flatItem>y</flatItem>
+        </TestShape>
+        """
+        let shape = try deserialize(xml)
+
+        XCTAssertEqual(shape.flattenedMap, ["a": "1", "b": "2"])
+        XCTAssertEqual(shape.flattenedList, ["x", "y"])
+    }
+
+    func test_flattened_itReplacesWrappedListsAndMapsThatAppearAgain() throws {
+        // `list` & `map` target the same shapes as `flattenedList` & `flattenedMap`, but aren't flattened.
+        let xml = """
+        <TestShape>
+            <list><member>a</member></list>
+            <map><entry><key>a</key><value>1</value></entry></map>
+            <string>x</string>
+            <list><member>b</member></list>
+            <map><entry><key>b</key><value>2</value></entry></map>
+        </TestShape>
+        """
+        let shape = try deserialize(xml)
+
+        XCTAssertEqual(shape.list, ["b"])
+        XCTAssertEqual(shape.map, ["b": "2"])
+    }
+
     // MARK: - Helpers
 
     /// Ignored XML larger than the parser's chunk size, so that XML after it is parsed later.
@@ -625,8 +677,8 @@ private struct TestShape: DeserializableStruct {
     var long: Int64?
     var float: Float?
     var double: Double?
-    var bigInteger: Int64?
-    var bigDecimal: Double?
+    var bigInteger: BigInteger?
+    var bigDecimal: BigDecimal?
     var blob: Data?
     var dateTime: Date?
     var epochSeconds: Date?
@@ -645,6 +697,8 @@ private struct TestShape: DeserializableStruct {
     var nested: Box?
     var union: TestUnion?
     var required: String?
+    var versions: [TestShape]?
+    var deleteMarkers: [TestShape]?
 
     /// Breaks the recursion of `TestShape` containing itself.
     final class Box: Sendable {
@@ -696,6 +750,12 @@ private struct TestShape: DeserializableStruct {
             ("union", [], { Schemas.union }),
             ("required", [trait(RequiredTrait.self)], { Prelude.stringSchema }),
             ("unread", [], { TestShape.schema }),
+            ("versions", [trait(XMLFlattenedTrait.self), trait(XMLNameTrait.self, "Version")], { Schemas.structList }),
+            (
+                "deleteMarkers",
+                [trait(XMLFlattenedTrait.self), trait(XMLNameTrait.self, "DeleteMarker")],
+                { Schemas.structList }
+            ),
         ]
         return Schema(
             id: .init("test", name),
@@ -750,12 +810,17 @@ private struct TestShape: DeserializableStruct {
                 let itemSchema = innerListSchema.target!.member
                 return try deserializer.readList(innerListSchema) { try $0.readString(itemSchema) }
             }
-        case 21:
+        case 21, 29, 30:
             let itemSchema = memberSchema.target!.member
-            structList = try deserializer.readList(memberSchema) { deserializer in
+            let value = try deserializer.readList(memberSchema) { deserializer in
                 var value = TestShape()
                 try deserializer.readStruct(itemSchema, &value)
                 return value
+            }
+            switch memberSchema.index {
+            case 21: structList = value
+            case 29: versions = value
+            default: deleteMarkers = value
             }
         case 22, 23, 24:
             let valueSchema = memberSchema.target!.value

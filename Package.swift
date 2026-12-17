@@ -32,8 +32,10 @@ let package = Package(
         .library(name: "Smithy", targets: ["Smithy"]),
         .library(name: "SmithySerialization", targets: ["SmithySerialization"]),
         .library(name: "SmithyRestJSON1", targets: ["SmithyRestJSON1"]),
+        .library(name: "SmithyRestXML", targets: ["SmithyRestXML"]),
         .library(name: "SmithyAWSJSON", targets: ["SmithyAWSJSON"]),
         .library(name: "SmithyAWSQuery", targets: ["SmithyAWSQuery"]),
+        .library(name: "SmithyEC2Query", targets: ["SmithyEC2Query"]),
         .library(name: "SmithyRPCv2CBOR", targets: ["SmithyRPCv2CBOR"]),
         .library(name: "ClientRuntime", targets: ["ClientRuntime"]),
         .library(name: "SmithyRetriesAPI", targets: ["SmithyRetriesAPI"]),
@@ -86,7 +88,7 @@ var crtDependency: Package.Dependency {
     return if useCRTFromMain {
         .package(url: "https://github.com/awslabs/aws-crt-swift", branch: "main")
     } else {
-        .package(url: "https://github.com/awslabs/aws-crt-swift", from: "0.64.3")
+        .package(url: "https://github.com/awslabs/aws-crt-swift", from: "0.64.4")
     }
 }
 
@@ -322,7 +324,6 @@ var runtimeTargets: [PackageDescription.Target] {
             name: "SmithyCodegenCore",
             dependencies: [
                 "Smithy",
-                "SmithySerialization",
             ],
             resources: [ .process("Resources") ]
         ),
@@ -334,6 +335,18 @@ var runtimeTargets: [PackageDescription.Target] {
                 "SmithyEventStreams",
                 "SmithySerialization",
                 "SmithyJSON",
+                "SmithyHTTPAPI",
+            ]
+        ),
+        .target(
+            name: "SmithyRestXML",
+            dependencies: [
+                "ClientRuntime",
+                "Smithy",
+                "SmithyEventStreams",
+                "SmithyEventStreamsAuthAPI",
+                "SmithySerialization",
+                "SmithyXML",
                 "SmithyHTTPAPI",
             ]
         ),
@@ -352,6 +365,17 @@ var runtimeTargets: [PackageDescription.Target] {
         ),
         .target(
             name: "SmithyAWSQuery",
+            dependencies: [
+                "ClientRuntime",
+                "Smithy",
+                "SmithySerialization",
+                "SmithyFormURL",
+                "SmithyXML",
+                "SmithyHTTPAPI",
+            ]
+        ),
+        .target(
+            name: "SmithyEC2Query",
             dependencies: [
                 "ClientRuntime",
                 "Smithy",

@@ -8,6 +8,8 @@
 import class AwsCommonRuntimeKit.CBOREncoder
 import struct Foundation.Data
 import struct Foundation.Date
+import struct Smithy.BigDecimal
+import struct Smithy.BigInteger
 @_spi(SchemaBasedSerde)
 import class Smithy.Schema
 import protocol Smithy.SmithyDocument
@@ -88,14 +90,16 @@ public final class Serializer: ShapeSerializer {
         encoder.encode(.double(value))
     }
 
-    public func writeBigInteger(_ schema: Schema, _ value: Int64) throws {
+    public func writeBigInteger(_ schema: Schema, _ value: BigInteger) throws {
+        let crtValue = try value.crt()
         writeMember(schema: schema)
-        encoder.encode(.int(value))
+        encoder.encode(.bigInteger(crtValue))
     }
 
-    public func writeBigDecimal(_ schema: Schema, _ value: Double) throws {
+    public func writeBigDecimal(_ schema: Schema, _ value: BigDecimal) throws {
+        let crtValue = try value.crt()
         writeMember(schema: schema)
-        encoder.encode(.double(value))
+        encoder.encode(.bigDecimal(crtValue))
     }
 
     public func writeString(_ schema: Schema, _ value: String) throws {

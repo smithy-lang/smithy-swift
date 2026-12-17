@@ -73,6 +73,12 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol, Sendable {
         context: Context
     ) throws {
 
+        // Set the request path per the RPCv2 protocol spec.
+        // Endpoint resolution reads the path from the context.
+        let serviceName = operation.serviceSchema.id.name.urlPercentEncoding()
+        let operationName = operation.schema.id.name.urlPercentEncoding()
+        context.path = "/service/\(serviceName)/operation/\(operationName)"
+
         // If the operation input targets smithy.api#Unit, don't serialize a body.
         guard !operation.inputSchema.hasTrait(TargetsUnitTrait.self) else {
             requestBuilder.withBody(.data(nil))
