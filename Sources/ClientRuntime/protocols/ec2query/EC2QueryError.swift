@@ -27,6 +27,7 @@ public struct EC2QueryError: BaseError {
         let message: String? = try errorBodyReader["Message"].readIfPresent()
         let requestID: String? = try responseReader["RequestId"].readIfPresent()
                                  ?? responseReader["RequestID"].readIfPresent()
+                                 ?? httpResponse.requestID
         self.code = code
         self.message = message
         self.requestID = requestID

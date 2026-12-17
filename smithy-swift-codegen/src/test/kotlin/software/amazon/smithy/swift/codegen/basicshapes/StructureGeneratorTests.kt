@@ -295,7 +295,7 @@ public struct RecursiveShapesInputOutputLists: Swift.Sendable {
 
         contents.shouldContain(swiftSettings.copyrightNotice)
         val expectedGeneratedStructure = """
-public struct MyError: ClientRuntime.ModeledError, ClientRuntime.ServiceError, ClientRuntime.HTTPError, Swift.Error, Swift.Sendable {
+public struct MyError: ClientRuntime.ModeledError, ClientRuntime.ServiceError, ClientRuntime.HTTPError, ClientRuntime.RequestIDSettable, Swift.Error, Swift.Sendable {
 
     public struct Properties: Swift.Sendable {
         /// This is documentation about the member.

@@ -7,6 +7,7 @@
 
 import class ClientRuntime.AwsQueryCompatibleErrorDetails
 import protocol ClientRuntime.HTTPError
+import protocol ClientRuntime.RequestIDSettable
 import protocol ClientRuntime.ServiceError
 import struct ClientRuntime.UnknownHTTPServiceError
 import struct Foundation.Data
@@ -200,6 +201,12 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
                 }
                 modeledError.message = baseError.message
                 modeledError.httpResponse = response
+
+                // Set the request ID, if the error stores one.  Code-generated modeled errors do.
+                if var requestIDSettable = modeledError as? any ServiceError & RequestIDSettable & Error {
+                    requestIDSettable.requestID = response.requestID
+                    modeledError = requestIDSettable
+                }
 
                 // Throw the error to the caller
                 throw modeledError

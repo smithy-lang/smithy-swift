@@ -221,9 +221,10 @@ class StructureGenerator(
         writer.writeAvailableAttribute(model, shape)
         writer
             .openBlock(
-                "${settings.visibility} struct \$struct.name:L: \$N, \$error.protocol:N, \$N, \$N, \$N {",
+                "${settings.visibility} struct \$struct.name:L: \$N, \$error.protocol:N, \$N, \$N, \$N, \$N {",
                 ClientRuntimeTypes.Core.ModeledError,
                 ClientRuntimeTypes.Http.HttpError,
+                ClientRuntimeTypes.Http.RequestIDSettable,
                 SwiftTypes.Error,
                 SwiftTypes.Protocols.Sendable,
             ).call { generateErrorStructMembers() }
