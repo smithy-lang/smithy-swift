@@ -6,6 +6,7 @@
 //
 
 import protocol ClientRuntime.HTTPError
+import protocol ClientRuntime.RequestIDSettable
 import protocol ClientRuntime.ServiceError
 import struct ClientRuntime.UnknownHTTPServiceError
 import struct Foundation.Data
@@ -97,9 +98,14 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
         // instead of an error, so that the HTTP response is still surfaced to the caller.
         let baseError = try? BaseError.deserialize(Self.errorDeserializer(data: data))
 
+        // The request ID is in the error response body, else in the response headers.
+        let requestID = Self.requestID(data: data) ?? response.requestID
+
         // If the error has no code, it can't be matched to a modeled error.
         guard let code = baseError?.code else {
-            throw UnknownHTTPServiceError(httpResponse: response, message: baseError?.message, typeName: nil)
+            throw UnknownHTTPServiceError(
+                httpResponse: response, message: baseError?.message, typeName: nil, requestID: requestID
+            )
         }
 
         // Find the modeled error for the code.  The code is the one in the error's awsQueryError trait,
@@ -109,7 +115,9 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
             (entry.schema.getTrait(AWSQueryErrorTrait.self)?.code ?? entry.schema.id.name) == code
         }
         guard let registryEntry else {
-            throw UnknownHTTPServiceError(httpResponse: response, message: baseError?.message, typeName: code)
+            throw UnknownHTTPServiceError(
+                httpResponse: response, message: baseError?.message, typeName: code, requestID: requestID
+            )
         }
 
         // Deserialize the modeled error from the Errors/Error element.  The XML is read again, since the
@@ -131,6 +139,12 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
         }
         modeledError.httpResponse = response
 
+        // Set the request ID, if the error stores one.  Code-generated modeled errors do.
+        if var requestIDSettable = modeledError as? any ServiceError & RequestIDSettable & Error {
+            requestIDSettable.requestID = requestID
+            modeledError = requestIDSettable
+        }
+
         // Throw the error to the caller
         throw modeledError
     }
@@ -141,5 +155,16 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
     /// Returns a deserializer for the `Errors/Error` element of an ec2Query error response.
     private static func errorDeserializer(data: Data) throws -> SmithyXML.Deserializer {
         try SmithyXML.Deserializer(data: data).child(named: "Errors").child(named: "Error")
+    }
+
+    /// Returns the request ID in an ec2Query error response body, or `nil` if there is none.
+    ///
+    /// The `RequestID` element is a child of the `Response` root element.
+    ///
+    /// See https://smithy.io/2.0/aws/protocols/aws-ec2-query-protocol.html#operation-error-serialization
+    private static func requestID(data: Data) -> String? {
+        guard let requestID = try? SmithyXML.Deserializer(data: data).childText(named: "RequestID"),
+              !requestID.isEmpty else { return nil }
+        return requestID
     }
 }

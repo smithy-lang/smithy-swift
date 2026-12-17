@@ -24,7 +24,7 @@ public struct AWSJSONError: BaseError {
                             ?? responseReader["__type"].readIfPresent()
         let resolvedCode = code ?? errorCode
         let message: String? = try responseReader["Message"].readIfPresent()
-        let requestID: String? = try responseReader["RequestId"].readIfPresent()
+        let requestID: String? = try responseReader["RequestId"].readIfPresent() ?? httpResponse.requestID
         guard let resolvedCode else { throw BaseErrorDecodeError.missingRequiredData }
         self.code = sanitizeErrorType(resolvedCode)
         self.message = message

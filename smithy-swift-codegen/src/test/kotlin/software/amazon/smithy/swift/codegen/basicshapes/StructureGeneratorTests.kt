@@ -295,7 +295,7 @@ public struct RecursiveShapesInputOutputLists: Swift.Sendable {
 
         contents.shouldContain(swiftSettings.copyrightNotice)
         val expectedGeneratedStructure = """
-public struct MyError: ClientRuntime.ModeledError, ClientRuntime.ServiceError, ClientRuntime.HTTPError, Swift.Error, Swift.Sendable {
+public struct MyError: ClientRuntime.ModeledError, ClientRuntime.ServiceError, ClientRuntime.HTTPError, ClientRuntime.RequestIDSettable, Swift.Error, Swift.Sendable {
 
     public struct Properties: Swift.Sendable {
         /// This is documentation about the member.
@@ -310,6 +310,7 @@ public struct MyError: ClientRuntime.ModeledError, ClientRuntime.ServiceError, C
     public static var isThrottling: Swift.Bool { false }
     public var httpResponse = SmithyHTTPAPI.HTTPResponse()
     public var message: Swift.String?
+    public var requestID: Swift.String?
 
     public init(
         baz: Swift.Int? = nil,

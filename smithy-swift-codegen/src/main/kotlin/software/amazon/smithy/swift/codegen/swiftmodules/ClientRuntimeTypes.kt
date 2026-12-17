@@ -16,6 +16,7 @@ object ClientRuntimeTypes {
     object Http {
         val HttpClientConfiguration = runtimeSymbol("HttpClientConfiguration", SwiftDeclaration.CLASS)
         val HttpError = runtimeSymbol("HTTPError", SwiftDeclaration.PROTOCOL)
+        val RequestIDSettable = runtimeSymbol("RequestIDSettable", SwiftDeclaration.PROTOCOL)
         val SdkHttpClient = runtimeSymbol("SdkHttpClient", SwiftDeclaration.CLASS)
         val UnknownHttpServiceError = runtimeSymbol("UnknownHTTPServiceError", SwiftDeclaration.STRUCT)
     }

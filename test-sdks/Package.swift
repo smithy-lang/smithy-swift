@@ -22,7 +22,9 @@ let package = Package(
         // Run bash script ./scripts/codegen.sh from smithy-swift root to generate or regenerate these files
         testSDKPackage("AWSJSON"),
         testSDKPackage("AWSJSONEventStream"),
+        testSDKPackage("AWSQueryProtocol"),
         testSDKPackage("BigNum"),
+        testSDKPackage("EC2QueryProtocol"),
         testSDKPackage("EndpointBDD"),
         testSDKPackage("EventStream"),
         testSDKPackage("HTTPBindings"),
@@ -36,6 +38,7 @@ let package = Package(
         testSDKPackage("MaxRecursion"),
         testSDKPackage("NullTolerance"),
         testSDKPackage("RestJSON1Response"),
+        testSDKPackage("RestXMLProtocol"),
         testSDKPackage("StringSerializer"),
         testSDKPackage("UnionDebugDescription"),
         testSDKPackage("Waiters"),
@@ -252,6 +255,36 @@ let package = Package(
                 .product(name: "SmithySerialization", package: "smithy-swift"),
                 .product(name: "ClientRuntime", package: "smithy-swift"),
                 testSDKProduct("RestJSON1Response"),
+            ]
+        ),
+        .testTarget(
+            name: "SmithyRestXMLTests",
+            dependencies: [
+                .product(name: "SmithyRestXML", package: "smithy-swift"),
+                .product(name: "ClientRuntime", package: "smithy-swift"),
+                .product(name: "Smithy", package: "smithy-swift"),
+                .product(name: "SmithyHTTPAPI", package: "smithy-swift"),
+                testSDKProduct("RestXMLProtocol"),
+            ]
+        ),
+        .testTarget(
+            name: "SmithyAWSQueryTests",
+            dependencies: [
+                .product(name: "SmithyAWSQuery", package: "smithy-swift"),
+                .product(name: "ClientRuntime", package: "smithy-swift"),
+                .product(name: "Smithy", package: "smithy-swift"),
+                .product(name: "SmithyHTTPAPI", package: "smithy-swift"),
+                testSDKProduct("AWSQueryProtocol"),
+            ]
+        ),
+        .testTarget(
+            name: "SmithyEC2QueryTests",
+            dependencies: [
+                .product(name: "SmithyEC2Query", package: "smithy-swift"),
+                .product(name: "ClientRuntime", package: "smithy-swift"),
+                .product(name: "Smithy", package: "smithy-swift"),
+                .product(name: "SmithyHTTPAPI", package: "smithy-swift"),
+                testSDKProduct("EC2QueryProtocol"),
             ]
         ),
         .testTarget(
