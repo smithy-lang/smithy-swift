@@ -68,6 +68,7 @@ class SwiftDependency(
         val SMITHY_AWS_QUERY = smithySwiftDependency("SmithyAWSQuery")
         val SMITHY_EC2_QUERY = smithySwiftDependency("SmithyEC2Query")
         val SMITHY_RPCV2CBOR = smithySwiftDependency("SmithyRPCv2CBOR")
+        val SMITHY_RPCV2JSON = smithySwiftDependency("SmithyRPCv2JSON")
 
         fun smithySwiftDependency(name: String): SwiftDependency =
             SwiftDependency(

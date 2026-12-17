@@ -21,6 +21,7 @@ import software.amazon.smithy.model.shapes.ShapeId
 import software.amazon.smithy.model.shapes.StringShape
 import software.amazon.smithy.model.traits.ProtocolDefinitionTrait
 import software.amazon.smithy.protocol.traits.Rpcv2CborTrait
+import software.amazon.smithy.protocol.traits.Rpcv2JsonTrait
 import software.amazon.smithy.swift.codegen.SwiftSettings
 import software.amazon.smithy.swift.codegen.UnresolvableProtocolException
 import software.amazon.smithy.swift.codegen.asSmithy
@@ -48,6 +49,7 @@ class SwiftSettingsTest {
     private val allProtocolsSupported =
         setOf(
             Rpcv2CborTrait.ID,
+            Rpcv2JsonTrait.ID,
             AwsJson1_0Trait.ID,
             AwsJson1_1Trait.ID,
             RestJson1Trait.ID,
@@ -82,6 +84,28 @@ class SwiftSettingsTest {
     fun `when SDK supports all protocols and service has rpcv2Cbor awsJson1_0 and awsQuery then resolves rpcv2Cbor`() {
         val settings = createTestSettings()
         val service = createServiceWithProtocols(setOf(Rpcv2CborTrait.ID, AwsJson1_0Trait.ID, AwsQueryTrait.ID))
+        val serviceIndex = createServiceIndex(service)
+
+        val resolvedProtocol = settings.resolveServiceProtocol(serviceIndex, service, allProtocolsSupported)
+
+        assertEquals(Rpcv2CborTrait.ID, resolvedProtocol)
+    }
+
+    @Test
+    fun `when SDK supports all protocols and service has rpcv2Json and awsJson1_0 then resolves rpcv2Json`() {
+        val settings = createTestSettings()
+        val service = createServiceWithProtocols(setOf(Rpcv2JsonTrait.ID, AwsJson1_0Trait.ID))
+        val serviceIndex = createServiceIndex(service)
+
+        val resolvedProtocol = settings.resolveServiceProtocol(serviceIndex, service, allProtocolsSupported)
+
+        assertEquals(Rpcv2JsonTrait.ID, resolvedProtocol)
+    }
+
+    @Test
+    fun `when SDK supports all protocols and service has rpcv2Cbor and rpcv2Json then resolves rpcv2Cbor`() {
+        val settings = createTestSettings()
+        val service = createServiceWithProtocols(setOf(Rpcv2CborTrait.ID, Rpcv2JsonTrait.ID))
         val serviceIndex = createServiceIndex(service)
 
         val resolvedProtocol = settings.resolveServiceProtocol(serviceIndex, service, allProtocolsSupported)
@@ -211,6 +235,7 @@ class SwiftSettingsTest {
         for (protocolId in protocols) {
             when (protocolId) {
                 Rpcv2CborTrait.ID -> builder = builder.addTrait(Rpcv2CborTrait.builder().build())
+                Rpcv2JsonTrait.ID -> builder = builder.addTrait(Rpcv2JsonTrait.builder().build())
                 AwsJson1_0Trait.ID -> builder = builder.addTrait(AwsJson1_0Trait.builder().build())
                 AwsJson1_1Trait.ID -> builder = builder.addTrait(AwsJson1_1Trait.builder().build())
                 RestJson1Trait.ID -> builder = builder.addTrait(RestJson1Trait.builder().build())
@@ -241,6 +266,7 @@ class SwiftSettingsTest {
         val protocolShapes =
             listOf(
                 Rpcv2CborTrait.ID,
+                Rpcv2JsonTrait.ID,
                 AwsJson1_0Trait.ID,
                 AwsJson1_1Trait.ID,
                 RestJson1Trait.ID,

@@ -13,6 +13,7 @@ import software.amazon.smithy.swift.codegen.aws.protocols.restxml.RestXmlProtoco
 import software.amazon.smithy.swift.codegen.integration.ProtocolGenerator
 import software.amazon.smithy.swift.codegen.integration.SwiftIntegration
 import software.amazon.smithy.swift.codegen.protocols.rpcv2cbor.RpcV2CborProtocolGenerator
+import software.amazon.smithy.swift.codegen.protocols.rpcv2json.RpcV2JsonProtocolGenerator
 
 /**
  * Registers protocol generators with default customizations.
@@ -26,6 +27,7 @@ class AddAWSProtocols : SwiftIntegration {
     override val protocolGenerators: List<ProtocolGenerator> =
         listOf(
             RpcV2CborProtocolGenerator(),
+            RpcV2JsonProtocolGenerator(),
             RestJson1ProtocolGenerator(),
             AWSJSON1_0ProtocolGenerator(),
             AWSJSON1_1ProtocolGenerator(),

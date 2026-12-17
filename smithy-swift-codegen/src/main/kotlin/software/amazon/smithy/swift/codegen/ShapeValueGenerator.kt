@@ -27,6 +27,7 @@ import software.amazon.smithy.model.shapes.TimestampShape
 import software.amazon.smithy.model.shapes.UnionShape
 import software.amazon.smithy.model.traits.EnumTrait
 import software.amazon.smithy.model.traits.StreamingTrait
+import software.amazon.smithy.swift.codegen.integration.swiftString
 import software.amazon.smithy.swift.codegen.model.hasTrait
 import software.amazon.smithy.swift.codegen.model.toMemberNames
 import software.amazon.smithy.swift.codegen.swiftmodules.FoundationTypes
@@ -325,7 +326,9 @@ class ShapeValueGenerator(
                         }
                     writer.writeInline("\$L", value)
                 }
-                else -> writer.writeInline("\$S", node.value)
+                // Written with Swift escapes; the writer's $S escapes control characters as Java's \uXXXX,
+                // which is not valid Swift.
+                else -> writer.writeInline("\$L", swiftString(node.value))
             }
         }
 

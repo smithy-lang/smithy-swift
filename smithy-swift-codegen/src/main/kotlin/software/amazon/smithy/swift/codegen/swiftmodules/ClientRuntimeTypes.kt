@@ -130,6 +130,11 @@ object ClientRuntimeTypes {
         val RpcV2CborError = runtimeSymbol("RpcV2CborError", SwiftDeclaration.STRUCT, emptyList(), listOf("SmithyReadWrite"))
         val CborValidateResponseHeaderMiddleware = runtimeSymbol("CborValidateResponseHeaderMiddleware", SwiftDeclaration.STRUCT)
     }
+
+    object RpcV2Json {
+        val RpcV2JsonValidateHeaderMiddleware =
+            runtimeSymbol("RpcV2JsonValidateHeaderMiddleware", SwiftDeclaration.STRUCT)
+    }
 }
 
 private fun runtimeSymbol(

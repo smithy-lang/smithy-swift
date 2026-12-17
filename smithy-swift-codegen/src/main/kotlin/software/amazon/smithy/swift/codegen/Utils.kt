@@ -8,6 +8,7 @@ import software.amazon.smithy.aws.traits.protocols.AwsJson1_0Trait
 import software.amazon.smithy.aws.traits.protocols.AwsJson1_1Trait
 import software.amazon.smithy.model.shapes.ShapeId
 import software.amazon.smithy.protocol.traits.Rpcv2CborTrait
+import software.amazon.smithy.protocol.traits.Rpcv2JsonTrait
 import software.amazon.smithy.swift.codegen.lang.reservedWords
 import software.amazon.smithy.utils.CaseUtils
 
@@ -41,4 +42,5 @@ fun supportsStreamingAndIsRPC(protocolID: ShapeId): Boolean =
         AwsJson1_0Trait.ID,
         AwsJson1_1Trait.ID,
         Rpcv2CborTrait.ID,
+        Rpcv2JsonTrait.ID,
     ).contains(protocolID)
