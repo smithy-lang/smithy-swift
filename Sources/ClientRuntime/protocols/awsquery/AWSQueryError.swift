@@ -21,7 +21,7 @@ public struct AWSQueryError: BaseError {
         self.errorBodyReader = noErrorWrapping ? responseReader : responseReader["Error"]
         let code: String? = try errorBodyReader["Code"].readIfPresent()
         let message: String? = try errorBodyReader["Message"].readIfPresent()
-        let requestID: String? = try responseReader["RequestId"].readIfPresent()
+        let requestID: String? = try responseReader["RequestId"].readIfPresent() ?? httpResponse.requestID
         guard let code else { throw BaseErrorDecodeError.missingRequiredData }
         self.code = code
         self.message = message

@@ -221,9 +221,10 @@ class StructureGenerator(
         writer.writeAvailableAttribute(model, shape)
         writer
             .openBlock(
-                "${settings.visibility} struct \$struct.name:L: \$N, \$error.protocol:N, \$N, \$N, \$N {",
+                "${settings.visibility} struct \$struct.name:L: \$N, \$error.protocol:N, \$N, \$N, \$N, \$N {",
                 ClientRuntimeTypes.Core.ModeledError,
                 ClientRuntimeTypes.Http.HttpError,
+                ClientRuntimeTypes.Http.RequestIDSettable,
                 SwiftTypes.Error,
                 SwiftTypes.Protocols.Sendable,
             ).call { generateErrorStructMembers() }
@@ -268,7 +269,7 @@ class StructureGenerator(
         writer.write("public static var isThrottling: \$N { \$L }", SwiftTypes.Bool, isThrottling)
         writer.write("public var httpResponse = \$N()", SmithyHTTPAPITypes.HTTPResponse)
         writer.write("public var message: \$T", SwiftTypes.String)
-        // requestID & requestID2 are provided by HTTPError, from httpResponse
+        writer.write("public var requestID: \$T", SwiftTypes.String)
         writer.declareSection(AdditionalErrorMembers)
     }
 }
