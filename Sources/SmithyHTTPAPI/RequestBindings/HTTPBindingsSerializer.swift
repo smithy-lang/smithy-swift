@@ -161,9 +161,9 @@ private struct RequestBindingMultiplexer: InterceptingSerializer {
             bindingsExtension.hasPrefixHeadersBinding ? HTTPPrefixHeadersSerializer() : nil
         self.querySerializer = bindingsExtension.hasQueryBinding ? HTTPQuerySerializer() : nil
         self.queryParamsSerializer = bindingsExtension.hasQueryParamsBinding ? HTTPQueryParamsSerializer() : nil
-        if let payloadType = bindingsExtension.payloadType {
+        if bindingsExtension.payloadType != nil {
             self.bodySerializer = nil
-            self.payloadSerializer = HTTPPayloadSerializer(codec: codec, payloadType: payloadType)
+            self.payloadSerializer = HTTPPayloadSerializer(codec: codec)
         } else {
             self.bodySerializer = try codec.makeSerializer()
             self.payloadSerializer = nil

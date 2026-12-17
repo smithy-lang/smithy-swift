@@ -63,6 +63,9 @@ public struct HTTPClientProtocol: ClientProtocol {
 
     public init() {}
 
+    /// The body sent for a structure or document payload that is not set.
+    private static let emptyObject = Data("{}".utf8)
+
     public func serializeRequest<Input, Output>(
         operation: Operation<Input, Output>,
         input: Input,
@@ -110,7 +113,16 @@ public struct HTTPClientProtocol: ClientProtocol {
                 requestBuilder.updateHeader(name: "Content-Type", value: mediaType)
             }
         case .none:
-            requestBuilder.withBody(try serializer.body)
+            // A structure or document bound to the payload is sent as an empty JSON object when it is not set.
+            // A union is not: when a union payload is not set, no payload is sent.
+            // See the RestJsonHttpWithEmptyStructurePayload & RestJsonHttpPayloadWithUnsetUnion protocol tests.
+            let payloadType = serializer.operationExtension.input.payloadType
+            if try serializer.data == nil, payloadType == .structure || payloadType == .document {
+                requestBuilder.withBody(.data(Self.emptyObject))
+                requestBuilder.updateHeader(name: "Content-Type", value: "application/json")
+            } else {
+                requestBuilder.withBody(try serializer.body)
+            }
         }
 
         // Set the path in the context
