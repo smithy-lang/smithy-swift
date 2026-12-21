@@ -60,4 +60,11 @@ public struct DoubleDocument: SmithyDocument {
     public func asBigDecimal() throws -> Double {
         value
     }
+
+    public func asBigIntegerValue() throws -> BigInteger {
+        guard let text = try? BigDecimal(double: value).wholeNumberText() else {
+            throw DocumentError.numberOverflow("Double \(value) is not a whole number")
+        }
+        return try BigInteger(text)
+    }
 }

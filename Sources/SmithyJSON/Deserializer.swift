@@ -147,12 +147,31 @@ public final class Deserializer: ShapeDeserializer {
         try read { try readFloatingPoint() }
     }
 
-    public func readBigInteger(_ schema: Schema) throws -> Int64 {
-        try read { try readIntegerValue(Int64.self, name: "Int64") }
+    // JSON-based protocols write bigInteger & bigDecimal as JSON numbers.  The number is read from its text as
+    // written, so no digits are lost.
+
+    public func readBigInteger(_ schema: Schema) throws -> BigInteger {
+        try read {
+            try nullCheck()
+            guard let number = try scanNumber() else { throw SerializerError("Expected number") }
+            let text = numberText(number)
+            if number.isInteger, let bigInteger = try? BigInteger(text) { return bigInteger }
+
+            // A number written with a fraction or exponent, e.g. "5.0" or "1.5e20", is read if it's a whole number.
+            guard let wholeNumber = (try? BigDecimal(text))?.wholeNumberText(),
+                  let bigInteger = try? BigInteger(wholeNumber) else {
+                throw SerializerError("Number \(text) is not a whole number that fits a BigInteger")
+            }
+            return bigInteger
+        }
     }
 
-    public func readBigDecimal(_ schema: Schema) throws -> Double {
-        try readDouble(schema)
+    public func readBigDecimal(_ schema: Schema) throws -> BigDecimal {
+        try read {
+            try nullCheck()
+            guard let number = try scanNumber() else { throw SerializerError("Expected number") }
+            return try bigDecimalValue(number)
+        }
     }
 
     public func readString(_ schema: Schema) throws -> String {
@@ -378,7 +397,7 @@ public final class Deserializer: ShapeDeserializer {
             return NullDocument()
         default:
             guard let number = try scanNumber() else { throw syntaxError("expected JSON value") }
-            return BigDecimalDocument(value: doubleValue(number))
+            return BigDecimalDocument(value: try bigDecimalValue(number))
         }
     }
 
@@ -740,14 +759,28 @@ public final class Deserializer: ShapeDeserializer {
         if number.isInteger, number.end - number.start <= 15, let int64 = int64Value(number) {
             return Double(int64)
         }
+        // The number has already been validated as a JSON number, which Double's initializer always accepts.
+        return Double(numberText(number)) ?? .nan
+    }
+
+    /// Returns the value of the number as a `BigDecimal`, with the digits and scale as written.
+    private func bigDecimalValue(_ number: Number) throws -> BigDecimal {
+        let text = numberText(number)
+        // A JSON number always fits the BigDecimal grammar, so this only fails for a number that's out of range.
+        guard let bigDecimal = try? BigDecimal(text) else {
+            throw SerializerError("Number \(text) does not fit a BigDecimal")
+        }
+        return bigDecimal
+    }
+
+    /// Returns the text of the number, as written in the JSON.
+    private func numberText(_ number: Number) -> String {
         // A validated JSON number is ASCII, so decoding cannot fail.
         // swiftlint:disable:next optional_data_string_conversion
-        let string = String(
+        String(
             decoding: UnsafeBufferPointer(start: bytes + number.start, count: number.end - number.start),
             as: UTF8.self
         )
-        // The number has already been validated as a JSON number, which Double's initializer always accepts.
-        return Double(string) ?? .nan
     }
 
     // MARK: - Skipping & validation

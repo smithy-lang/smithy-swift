@@ -12,8 +12,6 @@ import SmithyHTTPAPI
 import SmithyHTTPAuthAPI
 
 public struct SignerMiddleware<OperationStackOutput> {
-    public let id: String = "SignerMiddleware"
-
     public init() {}
 }
 

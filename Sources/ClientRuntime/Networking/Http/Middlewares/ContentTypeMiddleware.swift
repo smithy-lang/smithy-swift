@@ -6,8 +6,6 @@ import SmithyHTTPAPI
 
 public struct ContentTypeMiddleware<OperationStackInput, OperationStackOutput> {
 
-    public let id: String = "ContentType"
-
     let contentType: String
 
     public init(contentType: String) {

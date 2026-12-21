@@ -14,8 +14,6 @@ import enum SmithyHTTPAuthAPI.SigningAlgorithm
 import enum SmithyHTTPAuthAPI.SigningPropertyKeys
 
 public struct EndpointResolverMiddleware<OperationStackOutput, Params: EndpointsRequestContextProviding> {
-    public let id: Swift.String = "EndpointResolverMiddleware"
-
     let paramsBlock: (Context) throws -> Params
     let resolverBlock: (Params) throws -> Endpoint
     let authSchemeResolver: EndpointsAuthSchemeResolver

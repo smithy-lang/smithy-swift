@@ -9,9 +9,7 @@ import Foundation
 import Smithy
 import SmithyHTTPAPI
 
-/// Test-framework-independent implementation of HTTP request protocol test helpers.
-///
-/// Used by both `HttpRequestTestBase` (XCTest) and `HTTPRequestProtocolTestSuite` (Swift Testing).
+/// Implementation of the HTTP request protocol test helpers that `HTTPRequestProtocolTestSuite` provides.
 enum HTTPRequestTestSupport {
 
     // MARK: - Building the expected request

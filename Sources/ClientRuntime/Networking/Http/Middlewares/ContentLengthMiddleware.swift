@@ -7,8 +7,6 @@ import enum Smithy.StreamError
 import SmithyHTTPAPI
 
 public struct ContentLengthMiddleware<OperationStackInput, OperationStackOutput> {
-    public let id: String = "ContentLength"
-
     private var requiresLength: Bool?
 
     private var unsignedPayload: Bool?

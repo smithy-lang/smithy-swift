@@ -14,7 +14,7 @@ class HttpProtocolUnitTestErrorGeneratorTests : HttpProtocolUnitTestResponseGene
         val contents = getTestFileContents("example/Tests/example", "GreetingWithErrorsErrorTest.swift", ctx.manifest)
         contents.shouldSyntacticSanityCheck()
         val expectedContents = """
-    func test_RestJsonComplexErrorWithNoMessage() async throws {
+    func restJsonComplexErrorWithNoMessage() async throws {
         let httpResponse = buildHttpResponse(
             code: 403,
             headers: [
@@ -22,14 +22,14 @@ class HttpProtocolUnitTestErrorGeneratorTests : HttpProtocolUnitTestResponseGene
                 "X-Amzn-Errortype": "ComplexError",
                 "X-Header": "Header"
             ],
-            content: .data(Data(""${'"'}
+            content: .data(Data(#""${'"'}
             {
                 "TopLevel": "Top level",
                 "Nested": {
                     "Fooooo": "bar"
                 }
             }
-            ""${'"'}.utf8))
+            ""${'"'}#.utf8))
         )
 
         let client = try await makeClient(httpResponse: httpResponse)
@@ -57,7 +57,7 @@ class HttpProtocolUnitTestErrorGeneratorTests : HttpProtocolUnitTestResponseGene
         val contents = getTestFileContents("example/Tests/example", "GreetingWithErrorsErrorTest.swift", ctx.manifest)
         contents.shouldSyntacticSanityCheck()
         val expectedContents = """
-    func test_RestJsonComplexErrorWithNoMessage() async throws {
+    func restJsonComplexErrorWithNoMessage() async throws {
         let httpResponse = buildHttpResponse(
             code: 403,
             headers: [
@@ -65,14 +65,14 @@ class HttpProtocolUnitTestErrorGeneratorTests : HttpProtocolUnitTestResponseGene
                 "X-Amzn-Errortype": "ComplexError",
                 "X-Header": "Header"
             ],
-            content: .data(Data(""${'"'}
+            content: .data(Data(#""${'"'}
             {
                 "TopLevel": "Top level",
                 "Nested": {
                     "Fooooo": "bar"
                 }
             }
-            ""${'"'}.utf8))
+            ""${'"'}#.utf8))
         )
 
         let client = try await makeClient(httpResponse: httpResponse)

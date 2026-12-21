@@ -8,8 +8,6 @@ import enum SmithyChecksumsAPI.ChecksumAlgorithm
 import SmithyHTTPAPI
 
 public struct ContentMD5Middleware<OperationStackInput, OperationStackOutput> {
-    public let id: String = "ContentMD5"
-
     public init() {}
 
     private func addHeaders(builder: HTTPRequestBuilder, attributes: Context) async throws {

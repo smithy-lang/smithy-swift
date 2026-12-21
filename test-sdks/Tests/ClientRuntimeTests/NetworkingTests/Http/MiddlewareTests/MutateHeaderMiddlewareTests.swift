@@ -29,8 +29,8 @@ class MutateHeaderMiddlewareTests: XCTestCase {
             .build()
         builder = TestOrchestrator.httpBuilder()
             .attributes(builtContext)
-            .serialize(MockSerializeMiddleware(id: "TestMiddleware", headerName: "TestName", headerValue: "TestValue"))
-            .deserialize(MockDeserializeMiddleware<MockOutput>(id: "TestDeserializeMiddleware", responseClosure: MockOutput.responseClosure(_:)))
+            .serialize(MockSerializeMiddleware(headerName: "TestName", headerValue: "TestValue"))
+            .deserialize(MockDeserializeMiddleware<MockOutput>(responseClosure: MockOutput.responseClosure(_:)))
             .executeRequest(httpClient)
     }
 

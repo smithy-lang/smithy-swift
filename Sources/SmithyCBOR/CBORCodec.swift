@@ -7,19 +7,17 @@
 
 import struct Foundation.Data
 @_spi(SchemaBasedSerde)
-import class SmithyCBOR.Deserializer
-@_spi(SchemaBasedSerde)
-import class SmithyCBOR.Serializer
-@_spi(SchemaBasedSerde)
 import protocol SmithySerialization.Codec
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.ShapeDeserializer
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.ShapeSerializer
 
+/// A codec for CBOR.
 @_spi(SchemaBasedSerde)
-public struct Codec: SmithySerialization.Codec {
+public struct CBORCodec: Codec {
 
+    /// Creates a CBOR codec.
     public init() {}
 
     public func makeSerializer() throws -> any ShapeSerializer {

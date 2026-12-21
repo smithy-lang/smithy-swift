@@ -39,7 +39,7 @@ struct InlineDocumentRequestTest: SmithyTestUtil.HTTPRequestProtocolTestSuite {
 
     /// Serializes inline documents as part of the JSON request payload with no escaping.
     @Test
-    func test_InlineDocumentInput() async throws {
+    func inlineDocumentInput() async throws {
 """
         contents.shouldContainOnlyOnce(expectedSuite)
         val expectedClientAndAssert = """

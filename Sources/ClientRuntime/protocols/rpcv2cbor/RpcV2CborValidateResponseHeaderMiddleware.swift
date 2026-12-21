@@ -8,8 +8,6 @@
 import SmithyHTTPAPI
 
 public struct CborValidateResponseHeaderMiddleware<Input, Output> {
-    public let id: Swift.String = "CborValidateResponseHeaderMiddleware"
-
     public init() {}
 }
 

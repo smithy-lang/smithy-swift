@@ -5,11 +5,14 @@
 package software.amazon.smithy.swift.codegen.integration
 
 import software.amazon.smithy.swift.codegen.SwiftDependency
+import software.amazon.smithy.swift.codegen.SwiftSymbolProvider
 import software.amazon.smithy.swift.codegen.SwiftWriter
+import software.amazon.smithy.swift.codegen.lang.reservedWords
 import software.amazon.smithy.swift.codegen.model.hasEndpointRules
 import software.amazon.smithy.swift.codegen.swiftmodules.SmithyHTTPAPITypes
 import software.amazon.smithy.swift.codegen.swiftmodules.SmithyTestUtilTypes
 import software.amazon.smithy.swift.codegen.utils.SDKFileUtils
+import java.util.Base64
 
 /**
  * Opens the test file with the passed name, adds the imports that all generated protocol test suites use,
@@ -113,4 +116,36 @@ internal fun ProtocolGenerator.GenerationContext.renderMakeClient(
         }
         writer.write("return \$L(config: config)", clientName)
     }
+}
+
+/**
+ * Renders a Swift `Data` expression for an HTTP request or response body given in a protocol test.
+ *
+ * A CBOR body is base64-encoded in the protocol test, so it is decoded & rendered as a byte array literal.
+ * Any other body, or a CBOR body that is not valid base64, is rendered verbatim as a raw string literal.
+ */
+internal fun bodyDataLiteral(
+    body: String,
+    isCbor: Boolean,
+): String {
+    if (isCbor) {
+        try {
+            val decodedBytes = Base64.getDecoder().decode(body.trimEnd('\n'))
+            return "Data([${decodedBytes.joinToString(", ") { byte -> "0x%02X".format(byte) }}])"
+        } catch (e: IllegalArgumentException) {
+            // Not valid base64; fall back to rendering the body as a string.
+        }
+    }
+    return "Data(#\"\"\"\n$body\n\"\"\"#.utf8)"
+}
+
+/**
+ * The name of the Swift Testing function for the protocol test with the passed ID.
+ *
+ * Swift Testing does not require a `test` prefix, so the name is the test ID with its first letter lowercased.
+ * Lowercasing keeps the function from shadowing a type of the same name, i.e. a shape that the test uses.
+ */
+internal fun testFunctionName(testId: String): String {
+    val name = testId.replaceFirstChar { it.lowercase() }
+    return if (name in reservedWords) SwiftSymbolProvider.escapeReservedWords(name) else name
 }

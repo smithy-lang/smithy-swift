@@ -42,8 +42,6 @@ class EventStreamTestGeneratorTests {
             "@Suite\nstruct OutputStreamEventStreamTests: SmithyTestUtil.EventStreamProtocolTestSuite {\n",
         )
         inputContents.shouldNotContain("XCTest")
-        inputContents.shouldNotContain("EventStreamTestUtil.")
-        outputContents.shouldNotContain("EventStreamTestUtil.")
     }
 
     @Test
@@ -56,7 +54,7 @@ class EventStreamTestGeneratorTests {
         val expected = """
     /// Sends an event with a header & payload.
     @Test
-    func test_HeadersAndPayloadInput() async throws {
+    func headersAndPayloadInput() async throws {
         // Serialize the request & its events
         let client = try await makeClient()
 

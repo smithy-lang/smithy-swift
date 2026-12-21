@@ -19,8 +19,6 @@ public struct PayloadBodyMiddleware<OperationStackInput,
                                     OperationStackOutput,
                                     OperationStackInputPayload,
                                     Writer: SmithyWriter> {
-    public let id: Swift.String = "PayloadBodyMiddleware"
-
     let rootNodeInfo: Writer.NodeInfo
     let inputWritingClosure: WritingClosure<OperationStackInputPayload, Writer>
     let keyPath: KeyPath<OperationStackInput, OperationStackInputPayload?>

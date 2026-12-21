@@ -28,7 +28,6 @@ import software.amazon.smithy.swift.codegen.swiftmodules.FoundationTypes
 import software.amazon.smithy.swift.codegen.swiftmodules.SmithyStreamsTypes
 import software.amazon.smithy.swift.codegen.swiftmodules.SmithyTestUtilTypes
 import software.amazon.smithy.swift.codegen.utils.isSerdeBenchmarkTest
-import java.util.Base64
 
 /**
  * Generates HTTP protocol unit tests for `httpResponseTest` cases
@@ -63,7 +62,6 @@ open class HttpProtocolUnitTestResponseGenerator protected constructor(
             renderExpectedOutput(test, it)
             writer.write("")
             renderAssertions(test, it)
-            writer.write("")
         }
     }
 
@@ -80,26 +78,7 @@ open class HttpProtocolUnitTestResponseGenerator protected constructor(
         }
 
         val bodyContent = test.body.get()
-        val isCbor =
-            ctx.service.requestWireProtocol == WireProtocol.CBOR ||
-                ctx.service.awsProtocol == AWSProtocol.RPCV2_CBOR ||
-                ctx.service.responseWireProtocol == WireProtocol.CBOR ||
-                test.protocol == Rpcv2CborTrait.ID
-
-        val data: String =
-            if (isCbor) {
-                // Attempt to decode Base64 data once for CBOR
-                try {
-                    val decodedBytes = Base64.getDecoder().decode(bodyContent.trimEnd('\n'))
-                    "Data([${decodedBytes.joinToString(", ") { byte -> "0x%02X".format(byte) }}])"
-                } catch (e: IllegalArgumentException) {
-                    // Fallback to Swift Data representation for invalid Base64
-                    "Data(#\"\"\"\n$bodyContent\n\"\"\"#.utf8)"
-                }
-            } else {
-                // Non-CBOR protocols default
-                "Data(#\"\"\"\n$bodyContent\n\"\"\"#.utf8)"
-            }
+        val data = bodyDataLiteral(bodyContent, isCbor(test))
 
         operation.output.ifPresent {
             val outputShape = model.expectShape(it) as StructureShape
@@ -121,6 +100,15 @@ open class HttpProtocolUnitTestResponseGenerator protected constructor(
             }
         }
     }
+
+    /**
+     * Whether the test's response body is CBOR, & is therefore base64-encoded in the test.
+     */
+    protected fun isCbor(test: HttpResponseTestCase): Boolean =
+        ctx.service.requestWireProtocol == WireProtocol.CBOR ||
+            ctx.service.awsProtocol == AWSProtocol.RPCV2_CBOR ||
+            ctx.service.responseWireProtocol == WireProtocol.CBOR ||
+            test.protocol == Rpcv2CborTrait.ID
 
     private fun bodyHasDefaultValue(): Boolean {
         var result = false

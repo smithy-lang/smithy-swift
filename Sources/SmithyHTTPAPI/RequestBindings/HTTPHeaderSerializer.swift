@@ -6,6 +6,8 @@
 //
 
 import Foundation
+import struct Smithy.BigDecimal
+import struct Smithy.BigInteger
 @_spi(SchemaBasedSerde)
 import class Smithy.HTTPHeaderTrait
 @_spi(SchemaBasedSerde)
@@ -64,7 +66,7 @@ public final class HTTPHeaderSerializer: ShapeSerializer {
         guard let name = schema.getTrait(HTTPHeaderTrait.self)?.name else { return }
         // An empty list still serializes to a header, present with an empty value.
         guard !value.isEmpty else {
-            headers.headers.append(Header(name: name, value: ""))
+            headers.append(Header(name: name, value: ""))
             return
         }
         // Each list element is appended to the header that shares the list's header name.
@@ -116,12 +118,12 @@ public final class HTTPHeaderSerializer: ShapeSerializer {
         addToHeaders(schema: schema, value: encoded(value))
     }
 
-    public func writeBigInteger(_ schema: Schema, _ value: Int64) throws {
-        addToHeaders(schema: schema, value: "\(value)")
+    public func writeBigInteger(_ schema: Schema, _ value: BigInteger) throws {
+        addToHeaders(schema: schema, value: try value.toString())
     }
 
-    public func writeBigDecimal(_ schema: Schema, _ value: Double) throws {
-        addToHeaders(schema: schema, value: encoded(value))
+    public func writeBigDecimal(_ schema: Schema, _ value: BigDecimal) throws {
+        addToHeaders(schema: schema, value: try value.toString())
     }
 
     public func writeString(_ schema: Schema, _ value: String) throws {
@@ -183,13 +185,13 @@ public final class HTTPHeaderSerializer: ShapeSerializer {
     /// of a list the name belongs to a single member, so its header is appended directly.
     private func append(name: String, value: String) {
         if let listHeaderIndex {
-            headers.headers[listHeaderIndex].value.append(value)
+            headers.appendValue(value, toHeaderAt: listHeaderIndex)
             return
         }
         if listName != nil {
-            listHeaderIndex = headers.headers.count
+            listHeaderIndex = headers.count
         }
-        headers.headers.append(Header(name: name, value: value))
+        headers.append(Header(name: name, value: value))
     }
 
     private static let quotableHeaderValueChars = "\",()"

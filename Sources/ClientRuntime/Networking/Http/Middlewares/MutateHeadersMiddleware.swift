@@ -9,8 +9,6 @@ import class SmithyHTTPAPI.HTTPResponse
 
 public struct MutateHeadersMiddleware<OperationStackInput, OperationStackOutput> {
 
-    public let id: String = "MutateHeaders"
-
     private var overrides: Headers
     private var additional: Headers
     private var conditionallySet: Headers

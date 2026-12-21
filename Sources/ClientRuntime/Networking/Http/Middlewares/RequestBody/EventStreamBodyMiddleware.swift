@@ -17,8 +17,6 @@ import SmithyHTTPAPI
 public struct EventStreamBodyMiddleware<OperationStackInput,
                                         OperationStackOutput,
                                         OperationStackInputPayload> {
-    public let id: Swift.String = "EventStreamBodyMiddleware"
-
     let keyPath: KeyPath<OperationStackInput, AsyncThrowingStream<OperationStackInputPayload, Swift.Error>?>
     let defaultBody: String?
     let marshalClosure: MarshalClosure<OperationStackInputPayload>

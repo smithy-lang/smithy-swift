@@ -68,8 +68,13 @@ public final class HTTPBindingsSerializer: NoOpByDefaultShapeSerializer {
         }
     }
 
+    /// The URI path, with each label replaced by its member's value.
+    ///
+    /// Throws if any label in the URI was not given a value.
     public var uri: String {
-        self.mux.labelSerializer.uri
+        get throws {
+            try self.mux.labelSerializer.uri
+        }
     }
 
     public var queryItems: [URIQueryItem] {
@@ -103,12 +108,15 @@ public final class HTTPBindingsSerializer: NoOpByDefaultShapeSerializer {
         // the prefix is empty, since a non-empty prefix may not overlap with an `@httpHeader` binding.
         var headers = self.mux.headerSerializer?.headers ?? Headers()
         if let prefixHeaders = self.mux.prefixHeadersSerializer?.headers.headers {
+            // Each header is appended only when no header has its name, so appending is the same as
+            // adding, but leaves the name index unbuilt; nothing looks these headers up during
+            // serialization.
             for prefixHeader in prefixHeaders where !headers.exists(name: prefixHeader.name) {
-                headers.add(prefixHeader)
+                headers.append(prefixHeader)
             }
         }
         if !headers.exists(name: "Content-Type"), let mediaType = mux.mediaType {
-            headers.add(name: "Content-Type", value: mediaType)
+            headers.append(Header(name: "Content-Type", value: mediaType))
         }
         return headers
     }
@@ -158,9 +166,9 @@ private struct RequestBindingMultiplexer: InterceptingSerializer {
             bindingsExtension.hasPrefixHeadersBinding ? HTTPPrefixHeadersSerializer() : nil
         self.querySerializer = bindingsExtension.hasQueryBinding ? HTTPQuerySerializer() : nil
         self.queryParamsSerializer = bindingsExtension.hasQueryParamsBinding ? HTTPQueryParamsSerializer() : nil
-        if let payloadType = bindingsExtension.payloadType {
+        if bindingsExtension.payloadType != nil {
             self.bodySerializer = nil
-            self.payloadSerializer = HTTPPayloadSerializer(codec: codec, payloadType: payloadType)
+            self.payloadSerializer = HTTPPayloadSerializer(codec: codec)
         } else {
             self.bodySerializer = try codec.makeSerializer()
             self.payloadSerializer = nil

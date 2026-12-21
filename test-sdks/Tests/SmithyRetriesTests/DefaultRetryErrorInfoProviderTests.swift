@@ -160,4 +160,21 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
         let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: timedOut)
         XCTAssertEqual(errorInfo, .init(errorType: .transient, retryAfterHint: nil, isTimeout: true))
     }
+
+    func test_errorInfo_returnsRetryAfterCannotFindHost() {
+        let cannotFindHost = NSError(domain: NSURLErrorDomain, code: -1003)
+        let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: cannotFindHost)
+        XCTAssertEqual(errorInfo, .init(errorType: .transient, retryAfterHint: nil, isTimeout: false))
+    }
+
+    func test_errorInfo_returnsRetryAfterCannotConnectToHost() {
+        let cannotConnectToHost = NSError(domain: NSURLErrorDomain, code: -1004)
+        let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: cannotConnectToHost)
+        XCTAssertEqual(errorInfo, .init(errorType: .transient, retryAfterHint: nil, isTimeout: false))
+    }
+
+    func test_errorInfo_returnsNilForNonRetryableURLError() {
+        let badURL = NSError(domain: NSURLErrorDomain, code: -1000)
+        XCTAssertNil(DefaultRetryErrorInfoProvider.errorInfo(for: badURL))
+    }
 }

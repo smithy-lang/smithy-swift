@@ -6,18 +6,10 @@
 //
 
 import Testing
-import XCTest
 
-/// Reports test failures to whichever test framework is running the test.
-///
-/// Lets the protocol test assertion logic be shared between XCTest-based and Swift Testing-based tests.
+/// Reports test failures from the protocol test assertion logic.
 struct TestFailureReporter {
     let report: (String) -> Void
-
-    /// Reports failures with `XCTFail`, at the passed file & line.
-    static func xcTest(file: StaticString, line: UInt) -> TestFailureReporter {
-        TestFailureReporter { XCTFail($0, file: file, line: line) }
-    }
 
     /// Reports failures as a Swift Testing `Issue`, at the passed source location.
     static func swiftTesting(_ sourceLocation: SourceLocation) -> TestFailureReporter {

@@ -10,6 +10,7 @@ import io.kotest.matchers.string.shouldContainOnlyOnce
 import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.Test
 import software.amazon.smithy.rulesengine.traits.EndpointTestsTrait
+import software.amazon.smithy.swift.codegen.integration.useTestSuiteWriter
 import software.amazon.smithy.swift.codegen.model.endpointParameters
 import software.amazon.smithy.swift.codegen.model.expectTrait
 
@@ -66,13 +67,15 @@ class EndpointTestGeneratorTests {
     private fun render(): String {
         val ctx = model.newTestContext()
         val service = ctx.generationCtx.service
-        val writer = SwiftWriter("test", moduleName = "example")
-        EndpointTestGenerator(
-            service.expectTrait<EndpointTestsTrait>(),
-            service.endpointParameters(),
-            ctx.generationCtx,
-        ).render(writer)
-        return writer.toString()
+        ctx.generationCtx.useTestSuiteWriter("EndpointResolverTest") { writer ->
+            EndpointTestGenerator(
+                service.expectTrait<EndpointTestsTrait>(),
+                service.endpointParameters(),
+                ctx.generationCtx,
+            ).render(writer)
+        }
+        ctx.generationCtx.delegator.flushWriters()
+        return getTestFileContents("example/Tests/example", "EndpointResolverTest.swift", ctx.manifest)
     }
 
     @Test
@@ -81,6 +84,8 @@ class EndpointTestGeneratorTests {
         contents.shouldContainOnlyOnce("import Testing\n")
         contents.shouldContain("import Foundation\n")
         contents.shouldNotContain("XCT")
+        // ClientRuntime is imported whole, so the module's DefaultEndpointResolver must be qualified to be unambiguous.
+        contents.shouldContain("let resolver = try example.DefaultEndpointResolver()\n")
         val expected = """
 @Suite
 struct EndpointResolverTest {
@@ -91,7 +96,7 @@ struct EndpointResolverTest {
 
     /// Resolves with region
     @Test
-    func testResolve1() throws {
+    func resolve1() throws {
 """
         contents.shouldContainOnlyOnce(expected)
     }

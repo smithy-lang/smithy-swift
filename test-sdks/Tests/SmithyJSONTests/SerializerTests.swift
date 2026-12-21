@@ -395,6 +395,17 @@ final class SerializerTests: XCTestCase {
         XCTAssertEqual(json, #"{"document":true}"#)
     }
 
+    func test_writeDocument_writesAWholeBigDecimalDocument() throws {
+        let subject = SmithyJSON.Serializer(usesJSONNameTrait: false)
+
+        let document = Document(BigDecimalDocument(value: try BigDecimal("5")))
+        let input = SerdeOperationInput(document: document)
+        try input.serialize(subject)
+
+        let json = String(data: try subject.data ?? Data(), encoding: .utf8)
+        XCTAssertEqual(json, #"{"document":5e0}"#)
+    }
+
     func test_writeDocument_writesAListDocumentAsRoot() throws {
         let subject = SmithyJSON.Serializer(usesJSONNameTrait: false)
 

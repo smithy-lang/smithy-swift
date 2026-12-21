@@ -37,7 +37,7 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
 
     /// DeSerializes a smoke test request with body, headers, query params, and prefixHeaders
     @Test
-    func test_SmokeTest() async throws {
+    func smokeTest() async throws {
 """
         contents.shouldContainOnlyOnce(expectedContents)
         val expectedHelper = """
@@ -63,7 +63,7 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         val contents = getTestFileContents("example/Tests/example", "SmokeTestResponseTest.swift", ctx.manifest)
         contents.shouldSyntacticSanityCheck()
         val expectedContents = """
-    func test_SmokeTest() async throws {
+    func smokeTest() async throws {
         let httpResponse = buildHttpResponse(
             code: 200,
             headers: [
@@ -103,7 +103,6 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         )
 
         #expect(actual == expected)
-
     }
 """
         contents.shouldContainOnlyOnce(expectedContents)
@@ -114,7 +113,7 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         val contents = getTestFileContents("example/Tests/example", "HttpPrefixHeadersResponseTest.swift", ctx.manifest)
         contents.shouldSyntacticSanityCheck()
         val expectedContents = """
-    func test_RestJsonHttpPrefixHeadersPresent() async throws {
+    func restJsonHttpPrefixHeadersPresent() async throws {
         let httpResponse = buildHttpResponse(
             code: 200,
             headers: [
@@ -140,7 +139,6 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         )
 
         #expect(actual == expected)
-
     }
 """
         contents.shouldContainOnlyOnce(expectedContents)
@@ -151,7 +149,7 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         val contents = getTestFileContents("example/Tests/example", "HttpPrefixHeadersResponseTest.swift", ctx.manifest)
         contents.shouldSyntacticSanityCheck()
         val expectedContents = """
-    func test_RestJsonHttpPrefixHeadersAreNotPresent() async throws {
+    func restJsonHttpPrefixHeadersAreNotPresent() async throws {
         let httpResponse = buildHttpResponse(
             code: 200,
             headers: [
@@ -171,7 +169,6 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         )
 
         #expect(actual == expected)
-
     }
 """
         contents.shouldContainOnlyOnce(expectedContents)
@@ -182,7 +179,7 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         val contents = getTestFileContents("example/Tests/example", "JsonUnionsResponseTest.swift", ctx.manifest)
         contents.shouldSyntacticSanityCheck()
         val expectedContents = """
-    func test_RestJsonDeserializeStringUnionValue() async throws {
+    func restJsonDeserializeStringUnionValue() async throws {
         let httpResponse = buildHttpResponse(
             code: 200,
             headers: [
@@ -209,7 +206,6 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         )
 
         #expect(actual == expected)
-
     }
 """
         contents.shouldContainOnlyOnce(expectedContents)
@@ -220,7 +216,7 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         val contents = getTestFileContents("example/Tests/example", "RecursiveShapesResponseTest.swift", ctx.manifest)
         contents.shouldSyntacticSanityCheck()
         val expectedContents = """
-    func test_RestJsonRecursiveShapes() async throws {
+    func restJsonRecursiveShapes() async throws {
         let httpResponse = buildHttpResponse(
             code: 200,
             headers: [
@@ -266,7 +262,6 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         )
 
         #expect(actual == expected)
-
     }
 """
         contents.shouldContainOnlyOnce(expectedContents)
@@ -277,7 +272,7 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         val contents = getTestFileContents("example/Tests/example", "InlineDocumentResponseTest.swift", ctx.manifest)
         contents.shouldSyntacticSanityCheck()
         val expectedContents = """
-    func test_InlineDocumentOutput() async throws {
+    func inlineDocumentOutput() async throws {
         let httpResponse = buildHttpResponse(
             code: 200,
             headers: [
@@ -310,7 +305,6 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         )
 
         #expect(actual == expected)
-
     }
 """
         contents.shouldContainOnlyOnce(expectedContents)
@@ -321,7 +315,7 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         val contents = getTestFileContents("example/Tests/example", "InlineDocumentAsPayloadResponseTest.swift", ctx.manifest)
         contents.shouldSyntacticSanityCheck()
         val expectedContents = """
-    func test_InlineDocumentAsPayloadInputOutput() async throws {
+    func inlineDocumentAsPayloadInputOutput() async throws {
         let httpResponse = buildHttpResponse(
             code: 200,
             headers: [
@@ -350,7 +344,6 @@ struct SmokeTestResponseTest: SmithyTestUtil.HTTPResponseProtocolTestSuite {
         )
 
         #expect(actual == expected)
-
     }
 """
         contents.shouldContainOnlyOnce(expectedContents)

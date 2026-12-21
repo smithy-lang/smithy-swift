@@ -53,8 +53,23 @@ interface HTTPProtocolCustomizable {
         TODO("Not yet implemented")
     }
 
+    /**
+     * Renders the client protocol for a service, for protocols that need properties of the service,
+     * i.e. its version.  Defaults to [renderClientProtocol] without the context.
+     */
+    fun renderClientProtocol(
+        ctx: ProtocolGenerator.GenerationContext,
+        writer: SwiftWriter,
+    ): String = renderClientProtocol(writer)
+
     val plugins: List<Plugin>
         get() = listOf()
+
+    /**
+     * The plugins installed on a client for a service, for customizations that apply only to some services.
+     * Defaults to [plugins].
+     */
+    fun plugins(ctx: ProtocolGenerator.GenerationContext): List<Plugin> = plugins
 
     fun serviceErrorCustomRenderer(ctx: ProtocolGenerator.GenerationContext): ServiceErrorCustomRenderer? = null
 
