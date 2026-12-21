@@ -34,10 +34,6 @@ struct Codec: SmithySerialization.Codec {
         try SmithyXML.Deserializer(data: data)
     }
 
-    var serializerMediaType: String? { "application/xml" }
-
-    var deserializerMediaType: String? { "application/xml" }
-
     // The root element of a payload is named by the payload member's xmlName, if it has one.
     var writesPayloadWithMemberSchema: Bool { true }
 }
@@ -59,6 +55,4 @@ struct ErrorCodec: SmithySerialization.Codec {
         let deserializer = try SmithyXML.Deserializer(data: data)
         return noErrorWrapping ? deserializer : try deserializer.child(named: "Error")
     }
-
-    var deserializerMediaType: String? { "application/xml" }
 }
