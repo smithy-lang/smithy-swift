@@ -60,7 +60,19 @@ final class HTTPOperationExtensionTests: XCTestCase {
         // A member without the label trait is never written, even one whose name resembles a label.
         try subject.writeString(input.members[1], "dropped")
 
-        XCTAssertEqual(subject.uri, "/abc/fixed")
+        XCTAssertEqual(try subject.uri, "/abc/fixed")
+    }
+
+    func test_labelSerializer_emptyValueForAMemberNotInThePathIsIgnored() throws {
+        let operation = try makeOperation(uri: "/{Bucket}/fixed", labels: ["Bucket"], unbound: ["Bucket2"])
+        let input = try operation.input
+        let subject = HTTPLabelSerializer(operationExtension: try HTTPOperationExtension(schema: operation))
+
+        try subject.writeString(input.members[0], "abc")
+        // Only a value bound to a URI segment must be non-empty.
+        try subject.writeString(input.members[1], "")
+
+        XCTAssertEqual(try subject.uri, "/abc/fixed")
     }
 
     // MARK: - URI and input that disagree

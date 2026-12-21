@@ -81,7 +81,7 @@ final class BigNumberBindingTests: XCTestCase {
 
         try BigNumHTTPInput(label: BigInteger("-\(bigInteger)")).serializeMembers(operation.inputSchema, subject)
 
-        XCTAssertEqual(subject.uri, "/http/-\(bigInteger)")
+        XCTAssertEqual(try subject.uri, "/http/-\(bigInteger)")
     }
 
     // MARK: - Private methods

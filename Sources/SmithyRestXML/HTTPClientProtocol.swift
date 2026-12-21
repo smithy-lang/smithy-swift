@@ -100,7 +100,7 @@ public struct HTTPClientProtocol: ClientProtocol {
 
         // Populate the request with fields from the binding serializer
         requestBuilder.withMethod(serializer.method)
-        requestBuilder.withPath(serializer.uri)
+        requestBuilder.withPath(try serializer.uri)
         requestBuilder.withQueryItems(serializer.queryItems)
         requestBuilder.withHeaders(serializer.headers)
 

@@ -28,7 +28,7 @@ final class HTTPLabelSerializerTests: XCTestCase {
         let input = BooleanHTTPLabelInput(answer: true)
         try input.serializeMembers(operation.inputSchema, subject)
 
-        XCTAssertEqual(subject.uri, "/boolean/true")
+        XCTAssertEqual(try subject.uri, "/boolean/true")
     }
 
     // MARK: - numeric HTTP labels
@@ -40,7 +40,7 @@ final class HTTPLabelSerializerTests: XCTestCase {
         let input = ByteHTTPLabelInput(quantity: -42)
         try input.serializeMembers(operation.inputSchema, subject)
 
-        XCTAssertEqual(subject.uri, "/byte/-42")
+        XCTAssertEqual(try subject.uri, "/byte/-42")
     }
 
     func test_short_serializesShortIntoURI() throws {
@@ -50,7 +50,7 @@ final class HTTPLabelSerializerTests: XCTestCase {
         let input = ShortHTTPLabelInput(quantity: 1234)
         try input.serializeMembers(operation.inputSchema, subject)
 
-        XCTAssertEqual(subject.uri, "/short/1234")
+        XCTAssertEqual(try subject.uri, "/short/1234")
     }
 
     func test_number_serializesNumberIntoURI() throws {
@@ -60,7 +60,7 @@ final class HTTPLabelSerializerTests: XCTestCase {
         let input = IntegerHTTPLabelInput(quantity: 8675309)
         try input.serializeMembers(operation.inputSchema, subject)
 
-        XCTAssertEqual(subject.uri, "/integer/8675309")
+        XCTAssertEqual(try subject.uri, "/integer/8675309")
     }
 
     func test_long_serializesLongIntoURI() throws {
@@ -70,7 +70,7 @@ final class HTTPLabelSerializerTests: XCTestCase {
         let input = LongHTTPLabelInput(quantity: 9876543210)
         try input.serializeMembers(operation.inputSchema, subject)
 
-        XCTAssertEqual(subject.uri, "/long/9876543210")
+        XCTAssertEqual(try subject.uri, "/long/9876543210")
     }
 
     func test_float_serializesFloatIntoURI() throws {
@@ -80,7 +80,7 @@ final class HTTPLabelSerializerTests: XCTestCase {
         let input = FloatHTTPLabelInput(quantity: 3.5)
         try input.serializeMembers(operation.inputSchema, subject)
 
-        XCTAssertEqual(subject.uri, "/float/3.5")
+        XCTAssertEqual(try subject.uri, "/float/3.5")
     }
 
     func test_float_serializesNonFiniteFloatUsingSmithyTokens() throws {
@@ -90,7 +90,7 @@ final class HTTPLabelSerializerTests: XCTestCase {
             let subject = try HTTPLabelSerializer(operation: operation)
             let input = FloatHTTPLabelInput(quantity: value)
             try input.serializeMembers(operation.inputSchema, subject)
-            XCTAssertEqual(subject.uri, "/float/\(expected)")
+            XCTAssertEqual(try subject.uri, "/float/\(expected)")
         }
     }
 
@@ -101,7 +101,7 @@ final class HTTPLabelSerializerTests: XCTestCase {
         let input = DoubleHTTPLabelInput(quantity: 2.25)
         try input.serializeMembers(operation.inputSchema, subject)
 
-        XCTAssertEqual(subject.uri, "/double/2.25")
+        XCTAssertEqual(try subject.uri, "/double/2.25")
     }
 
     func test_double_serializesNonFiniteDoubleUsingSmithyTokens() throws {
@@ -111,7 +111,7 @@ final class HTTPLabelSerializerTests: XCTestCase {
             let subject = try HTTPLabelSerializer(operation: operation)
             let input = DoubleHTTPLabelInput(quantity: value)
             try input.serializeMembers(operation.inputSchema, subject)
-            XCTAssertEqual(subject.uri, "/double/\(expected)")
+            XCTAssertEqual(try subject.uri, "/double/\(expected)")
         }
     }
 
@@ -124,7 +124,7 @@ final class HTTPLabelSerializerTests: XCTestCase {
         let input = StringHTTPLabelInput(word: "abcdef")
         try input.serializeMembers(operation.inputSchema, subject)
 
-        XCTAssertEqual(subject.uri, "/string/abcdef")
+        XCTAssertEqual(try subject.uri, "/string/abcdef")
     }
 
     func test_string_serializesStringIntoURIEscapingSpecialCharactersIncludingSlash() throws {
@@ -134,7 +134,7 @@ final class HTTPLabelSerializerTests: XCTestCase {
         let input = StringHTTPLabelInput(word: "abc/*=")
         try input.serializeMembers(operation.inputSchema, subject)
 
-        XCTAssertEqual(subject.uri, "/string/abc%2F%2A%3D")
+        XCTAssertEqual(try subject.uri, "/string/abc%2F%2A%3D")
     }
 
     func test_greedyString_serializesStringIntoURIEscapingSpecialCharactersIncludingSlash() throws {
@@ -144,7 +144,56 @@ final class HTTPLabelSerializerTests: XCTestCase {
         let input = GreedyStringHTTPLabelInput(word: "abc/*=")
         try input.serializeMembers(operation.inputSchema, subject)
 
-        XCTAssertEqual(subject.uri, "/greedyString/abc/%2A%3D")
+        XCTAssertEqual(try subject.uri, "/greedyString/abc/%2A%3D")
+    }
+
+    // MARK: - empty and missing HTTP labels
+
+    func test_string_emptyValueThrows() throws {
+        let operation = HTTPLabelClient.stringHTTPLabelOperation
+        let subject = try HTTPLabelSerializer(operation: operation)
+
+        let input = StringHTTPLabelInput(word: "")
+
+        XCTAssertThrowsError(try input.serializeMembers(operation.inputSchema, subject)) { error in
+            XCTAssertEqual((error as? SerializerError)?.localizedDescription, "HTTP label {word} must not be empty")
+        }
+    }
+
+    func test_greedyString_emptyValueThrows() throws {
+        let operation = HTTPLabelClient.greedyStringHTTPLabelOperation
+        let subject = try HTTPLabelSerializer(operation: operation)
+
+        let input = GreedyStringHTTPLabelInput(word: "")
+
+        XCTAssertThrowsError(try input.serializeMembers(operation.inputSchema, subject)) { error in
+            XCTAssertEqual((error as? SerializerError)?.localizedDescription, "HTTP label {word+} must not be empty")
+        }
+    }
+
+    func test_string_missingValueThrowsWhenURIIsRead() throws {
+        let operation = HTTPLabelClient.stringHTTPLabelOperation
+        let subject = try HTTPLabelSerializer(operation: operation)
+
+        let input = StringHTTPLabelInput()
+        try input.serializeMembers(operation.inputSchema, subject)
+
+        XCTAssertThrowsError(try subject.uri) { error in
+            XCTAssertEqual((error as? SerializerError)?.localizedDescription, "HTTP label {word} must have a value")
+        }
+        XCTAssertThrowsError(try subject.data)
+    }
+
+    func test_greedyString_missingValueThrowsWhenURIIsRead() throws {
+        let operation = HTTPLabelClient.greedyStringHTTPLabelOperation
+        let subject = try HTTPLabelSerializer(operation: operation)
+
+        let input = GreedyStringHTTPLabelInput()
+        try input.serializeMembers(operation.inputSchema, subject)
+
+        XCTAssertThrowsError(try subject.uri) { error in
+            XCTAssertEqual((error as? SerializerError)?.localizedDescription, "HTTP label {word+} must have a value")
+        }
     }
 
     // MARK: - timestamp HTTP labels
@@ -158,7 +207,7 @@ final class HTTPLabelSerializerTests: XCTestCase {
         let input = TimestampHTTPLabelInput(moment: moment)
         try input.serializeMembers(operation.inputSchema, subject)
 
-        XCTAssertEqual(subject.uri, "/timestamp/2026-07-09T21%3A43%3A14.762Z")
+        XCTAssertEqual(try subject.uri, "/timestamp/2026-07-09T21%3A43%3A14.762Z")
     }
 
     func test_timestamp_serializesTimestampIntoURIUsingTimestampFormatTrait() throws {
@@ -170,6 +219,6 @@ final class HTTPLabelSerializerTests: XCTestCase {
         let input = FormattedTimestampHTTPLabelInput(moment: moment)
         try input.serializeMembers(operation.inputSchema, subject)
 
-        XCTAssertEqual(subject.uri, "/formattedTimestamp/Thu%2C%2009%20Jul%202026%2021%3A43%3A14.762%20GMT")
+        XCTAssertEqual(try subject.uri, "/formattedTimestamp/Thu%2C%2009%20Jul%202026%2021%3A43%3A14.762%20GMT")
     }
 }
