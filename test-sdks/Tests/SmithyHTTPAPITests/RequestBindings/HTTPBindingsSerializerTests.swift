@@ -10,6 +10,7 @@ import XCTest
 import Smithy
 @_spi(SchemaBasedSerde)
 import SmithyHTTPAPI
+import struct SmithySerialization.SerializerError
 @_spi(SchemaBasedSerde)
 import HTTPBindingsTestSDK
 
@@ -204,8 +205,33 @@ final class HTTPBindingsSerializerTests: XCTestCase {
         let subject = try HTTPBindingsSerializer(codec: TestCodec(), operation: operation)
         try input.serialize(subject)
 
-        XCTAssertEqual(subject.uri, "/AllBoundMembers/a%20b%2Fc/")
+        XCTAssertEqual(try subject.uri, "/AllBoundMembers/a%20b%2Fc/")
         XCTAssertEqual(subject.queryItems, [])
+    }
+
+    // A label that is never given a value fails the request instead of leaving `{a}` in its path.
+    func test_uri_withMissingLabelValue_throws() throws {
+        let operation = HTTPBindingsClient.allBoundMembersOperation
+        let input = AllBoundMembersInput()
+
+        let subject = try HTTPBindingsSerializer(codec: TestCodec(), operation: operation)
+        try input.serialize(subject)
+
+        XCTAssertThrowsError(try subject.uri) { error in
+            XCTAssertTrue(error is SerializerError, "\(error)")
+        }
+    }
+
+    // An empty label value fails the request instead of leaving an empty segment in its path.
+    func test_serialize_withEmptyLabelValue_throws() throws {
+        let operation = HTTPBindingsClient.allBoundMembersOperation
+        let input = AllBoundMembersInput(a: "")
+
+        let subject = try HTTPBindingsSerializer(codec: TestCodec(), operation: operation)
+
+        XCTAssertThrowsError(try input.serialize(subject)) { error in
+            XCTAssertTrue(error is SerializerError, "\(error)")
+        }
     }
 
     // The literal query string is not part of the path, and labels in the path are still substituted.
@@ -216,7 +242,7 @@ final class HTTPBindingsSerializerTests: XCTestCase {
         let subject = try HTTPBindingsSerializer(codec: TestCodec(), operation: operation)
         try input.serialize(subject)
 
-        XCTAssertEqual(subject.uri, "/LiteralQuery/a%20b")
+        XCTAssertEqual(try subject.uri, "/LiteralQuery/a%20b")
         XCTAssertEqual(subject.queryItems, [
             URIQueryItem(name: "x-id", value: "Literal"),
             URIQueryItem(name: "uploads", value: nil),
@@ -231,7 +257,7 @@ final class HTTPBindingsSerializerTests: XCTestCase {
         let subject = try HTTPBindingsSerializer(codec: TestCodec(), operation: operation)
         try input.serialize(subject)
 
-        XCTAssertEqual(subject.uri, "/LiteralQuery/a%3Fb")
+        XCTAssertEqual(try subject.uri, "/LiteralQuery/a%3Fb")
         XCTAssertEqual(subject.queryItems, [
             URIQueryItem(name: "x-id", value: "Literal"),
             URIQueryItem(name: "uploads", value: nil),
@@ -250,7 +276,7 @@ final class HTTPBindingsSerializerTests: XCTestCase {
         let subject = try HTTPBindingsSerializer(codec: TestCodec(), operation: operation)
         try input.serialize(subject)
 
-        XCTAssertEqual(subject.uri, "/VerbatimLiteralQuery")
+        XCTAssertEqual(try subject.uri, "/VerbatimLiteralQuery")
         XCTAssertEqual(subject.queryItems, [
             URIQueryItem(name: "plus", value: "a+b"),
             URIQueryItem(name: "encoded", value: "a%20b"),
@@ -303,6 +329,6 @@ final class HTTPBindingsSerializerTests: XCTestCase {
         try input.serialize(subject)
 
         XCTAssertEqual(subject.queryItems, subject.queryItems)
-        XCTAssertEqual(subject.uri, subject.uri)
+        XCTAssertEqual(try subject.uri, try subject.uri)
     }
 }

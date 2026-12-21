@@ -68,8 +68,13 @@ public final class HTTPBindingsSerializer: NoOpByDefaultShapeSerializer {
         }
     }
 
+    /// The URI path, with each label replaced by its member's value.
+    ///
+    /// Throws if any label in the URI was not given a value.
     public var uri: String {
-        self.mux.labelSerializer.uri
+        get throws {
+            try self.mux.labelSerializer.uri
+        }
     }
 
     public var queryItems: [URIQueryItem] {
