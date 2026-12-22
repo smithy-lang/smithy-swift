@@ -36,6 +36,7 @@ let package = Package(
         testSDKPackage("MaxRecursion"),
         testSDKPackage("NullTolerance"),
         testSDKPackage("RestJSON1Response"),
+        testSDKPackage("RestXMLProtocol"),
         testSDKPackage("StringSerializer"),
         testSDKPackage("UnionDebugDescription"),
         testSDKPackage("Waiters"),
@@ -253,6 +254,19 @@ let package = Package(
                 .product(name: "ClientRuntime", package: "smithy-swift"),
                 testSDKProduct("HTTPPayload"),
                 testSDKProduct("RestJSON1Response"),
+            ]
+        ),
+        .testTarget(
+            name: "SmithyRestXMLTests",
+            dependencies: [
+                .product(name: "SmithyRestXML", package: "smithy-swift"),
+                .product(name: "ClientRuntime", package: "smithy-swift"),
+                .product(name: "Smithy", package: "smithy-swift"),
+                .product(name: "SmithyHTTPAPI", package: "smithy-swift"),
+                .product(name: "SmithyStreams", package: "smithy-swift"),
+                .product(name: "SmithySerialization", package: "smithy-swift"),
+                testSDKProduct("RestXMLProtocol"),
+                testSDKProduct("HTTPPayload"),
             ]
         ),
         .testTarget(
