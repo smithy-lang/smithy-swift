@@ -75,7 +75,6 @@ final class HTTPClientProtocolErrorRequestIDTests: XCTestCase {
     private func thrownError(
         body: String,
         headers: [String: String],
-        subject: HTTPClientProtocol? = nil,
         file: StaticString = #filePath,
         line: UInt = #line
     ) async -> Error? {
@@ -85,7 +84,7 @@ final class HTTPClientProtocolErrorRequestIDTests: XCTestCase {
             body: .data(Data(body.utf8))
         )
         do {
-            let output = try await (subject ?? self.subject).deserializeResponse(
+            let output = try await subject.deserializeResponse(
                 operation: QueryProtocolClient.greetingWithErrorsOperation,
                 context: Context(attributes: Attributes()),
                 response: response

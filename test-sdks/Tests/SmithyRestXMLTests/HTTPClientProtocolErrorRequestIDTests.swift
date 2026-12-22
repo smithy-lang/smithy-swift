@@ -14,6 +14,7 @@ import enum Smithy.ByteStream
 import class Smithy.Context
 import struct SmithyHTTPAPI.Headers
 import class SmithyHTTPAPI.HTTPResponse
+import enum SmithyHTTPAPI.HTTPStatusCode
 @_spi(SchemaBasedSerde)
 import struct SmithyRestXML.HTTPClientProtocol
 @_spi(SchemaBasedSerde)
@@ -97,21 +98,35 @@ final class HTTPClientProtocolErrorRequestIDTests: XCTestCase {
         XCTAssertEqual((error as? InvalidGreeting)?.requestID, "header-id")
     }
 
+    // A 404 response to a HEAD request, as S3 sends, has no body, so its error code is NotFound.
+    func test_noErrorWrapping_notFoundWithNoBody_requestIDIsReadFromTheHeaders() async {
+        let error = await thrownError(
+            body: "",
+            headers: ["x-amz-request-id": "header-id"],
+            status: .notFound,
+            subject: HTTPClientProtocol(noErrorWrapping: true)
+        )
+
+        XCTAssertEqual((error as? UnknownHTTPServiceError)?.typeName, "NotFound")
+        XCTAssertEqual((error as? UnknownHTTPServiceError)?.requestID, "header-id")
+    }
+
     // MARK: - Private methods
 
     private var subject: HTTPClientProtocol { .init() }
 
-    /// Deserializes an error response with the passed body & headers, and returns the error thrown.
+    /// Deserializes an error response with the passed body, headers & status, and returns the error thrown.
     private func thrownError(
         body: String,
         headers: [String: String],
+        status: HTTPStatusCode = .badRequest,
         subject: HTTPClientProtocol? = nil,
         file: StaticString = #filePath,
         line: UInt = #line
     ) async -> Error? {
         let response = HTTPResponse(
             headers: Headers(headers),
-            statusCode: .badRequest,
+            statusCode: status,
             body: .data(Data(body.utf8))
         )
         do {
