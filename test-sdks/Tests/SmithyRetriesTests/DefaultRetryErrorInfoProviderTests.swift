@@ -61,6 +61,7 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
             static var fault: ClientRuntime.ErrorFault { .client }
             static var isRetryable: Bool { false }
             static var isThrottling: Bool { false }
+            var requestID: String?
             var httpResponse = HTTPResponse(headers: Headers(), statusCode: .tooManyRequests)
         }
 
@@ -76,6 +77,7 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
             static var fault: ClientRuntime.ErrorFault { .server }
             static var isRetryable: Bool { true }
             static var isThrottling: Bool { false }
+            var requestID: String?
         }
 
         let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: ModeledRetryableServerError())
@@ -89,6 +91,7 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
             static var fault: ClientRuntime.ErrorFault { .client }
             static var isRetryable: Bool { true }
             static var isThrottling: Bool { false }
+            var requestID: String?
         }
 
         let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: ModeledRetryableClientError())
@@ -102,6 +105,7 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
             static var fault: ClientRuntime.ErrorFault { .server }
             static var isRetryable: Bool { true }
             static var isThrottling: Bool { true }
+            var requestID: String?
         }
 
         let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: ModeledThrottlingServerError())
@@ -115,6 +119,7 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
             static var fault: ClientRuntime.ErrorFault { .server }
             static var isRetryable: Bool { true }
             static var isThrottling: Bool { true }
+            var requestID: String?
         }
 
         let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: ModeledThrottlingClientError())
@@ -128,6 +133,7 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
             static var fault: ClientRuntime.ErrorFault { .server }
             static var isRetryable: Bool { false }
             static var isThrottling: Bool { false }
+            var requestID: String?
         }
 
         let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: ModeledServerError())
@@ -141,6 +147,7 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
             static var fault: ClientRuntime.ErrorFault { .client }
             static var isRetryable: Bool { false }
             static var isThrottling: Bool { false }
+            var requestID: String?
         }
 
         let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: ModeledClientError())

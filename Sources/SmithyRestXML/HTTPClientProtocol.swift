@@ -6,6 +6,7 @@
 //
 
 import protocol ClientRuntime.HTTPError
+import protocol ClientRuntime.ModeledError
 import protocol ClientRuntime.ServiceError
 import struct ClientRuntime.UnknownHTTPServiceError
 import struct Foundation.Data
@@ -47,6 +48,8 @@ import struct SmithySerialization.Operation
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.SerializableStruct
 import struct SmithySerialization.SerializerError
+@_spi(SchemaBasedSerde)
+import class SmithyXML.Deserializer
 
 /// The client side of the `restXml` protocol.
 ///
@@ -183,16 +186,23 @@ public struct HTTPClientProtocol: ClientProtocol {
             let baseError = try? BaseError.deserialize(errorCodec.makeDeserializer(data: responseBodyData))
             let message = baseError?.message
 
+            // The request ID is in the error response body, else in the response headers.
+            let requestID = Self.requestID(data: responseBodyData) ?? response.requestIDFromHeaders
+
             // A response without an error code, i.e. to a HEAD request, which has no body, is a NotFound
             // error if its status is 404, else it is an unknown error.
             guard let code = baseError?.code ?? (response.statusCode == .notFound ? "NotFound" : nil) else {
-                throw UnknownHTTPServiceError(httpResponse: response, message: message, typeName: nil)
+                throw UnknownHTTPServiceError(
+                    httpResponse: response, message: message, typeName: nil, requestID: requestID
+                )
             }
 
             // Find the modeled error matching the error code, if there is one
             guard let registryEntry = operation.errorTypeRegistry.find(matcher: { $0.schema.id.name == code }) else {
                 // Error code did not resolve to a modeled error, throw an unknown error instead
-                throw UnknownHTTPServiceError(httpResponse: response, message: message, typeName: code)
+                throw UnknownHTTPServiceError(
+                    httpResponse: response, message: message, typeName: code, requestID: requestID
+                )
             }
 
             // Error code was resolved.  Deserialize the modeled error from the response
@@ -204,9 +214,9 @@ public struct HTTPClientProtocol: ClientProtocol {
             let error = try registryEntry.swiftType.deserialize(errorDeserializer)
 
             // Cast the error so that we can fill its fields
-            guard var modeledError = error as? ServiceError & HTTPError & Error else {
+            guard var modeledError = error as? ModeledError & ServiceError & HTTPError & Error else {
                 throw ClientError.invalidValue(
-                    "Modeled error does not conform to ServiceError & HTTPError & Error.  " +
+                    "Modeled error does not conform to ModeledError & ServiceError & HTTPError & Error.  " +
                     "This should never happen, please file a bug on aws-sdk-swift."
                 )
             }
@@ -217,9 +227,22 @@ public struct HTTPClientProtocol: ClientProtocol {
                 modeledError.message = message
             }
             modeledError.httpResponse = response
+            modeledError.requestID = requestID
 
             // Throw the error to the caller
             throw modeledError
         }
+    }
+
+    /// Returns the request ID in a restXml error response body, or `nil` if there is none.
+    ///
+    /// The `RequestId` element is a child of the root element, which is `ErrorResponse`, or `Error` when the
+    /// service uses `noErrorWrapping`.
+    ///
+    /// See https://smithy.io/2.0/aws/protocols/aws-restxml-protocol.html#operation-error-serialization
+    private static func requestID(data: Data) -> String? {
+        guard let requestID = try? SmithyXML.Deserializer(data: data).childText(named: "RequestId"),
+              !requestID.isEmpty else { return nil }
+        return requestID
     }
 }
