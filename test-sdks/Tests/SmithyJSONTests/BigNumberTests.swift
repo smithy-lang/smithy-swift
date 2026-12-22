@@ -13,8 +13,8 @@ import XCTest
 
 /// Tests that `bigInteger` and `bigDecimal` values are written to JSON in full, and read from JSON numbers.
 ///
-/// JSON protocols other than `rpcv2Json` write these types as JSON numbers, and a reader may round a number
-/// that its number type can't hold.  So the read tests only use values that a `Double` holds exactly.
+/// JSON protocols other than `rpcv2Json` write these types as JSON numbers, which are read from their text as
+/// written, so no digits are lost.
 final class BigNumberTests: XCTestCase {
 
     private let bigInteger = "123456789012345678901234567890"
@@ -113,9 +113,16 @@ final class BigNumberTests: XCTestCase {
         )
     }
 
-    func test_readBigInteger_throwsForNumberADoubleMayHaveRounded() throws {
-        // the exponent is beyond what Foundation holds exactly on Linux, so it's read as a Double on every platform
-        XCTAssertThrowsError(try deserialize(#"{"bigInteger":1.2345678901234567e200}"#))
+    func test_readBigInteger_readsAllDigitsOfValueBeyondDoublePrecision() throws {
+        XCTAssertEqual(try deserialize(#"{"bigInteger":\#(bigInteger)}"#).bigInteger, try BigInteger(bigInteger))
+        XCTAssertEqual(
+            try deserialize(#"{"bigInteger":1.2345678901234567e200}"#).bigInteger,
+            try BigInteger("12345678901234567" + String(repeating: "0", count: 184))
+        )
+    }
+
+    func test_readBigInteger_throwsForExponentTooLargeToExpand() throws {
+        XCTAssertThrowsError(try deserialize(#"{"bigInteger":1e100000}"#))
     }
 
     func test_bigNumbers_areHashable() throws {
@@ -135,13 +142,19 @@ final class BigNumberTests: XCTestCase {
         XCTAssertEqual(output.bigDecimal, try BigDecimal("1500"))
     }
 
-    // JSONSerialization renders `1.5e3` as "1500" on Apple platforms but "1500.0" on Linux, and BigDecimal equality
-    // is scale-sensitive. Re-enable once our own JSON parser lets us read the number text as written.
-    // func test_readBigDecimal_readsExponentNotation() throws {
-    //     let output = try deserialize(#"{"bigDecimal":1.5e3}"#)
-    //
-    //     XCTAssertEqual(output.bigDecimal, try BigDecimal("1500"))
-    // }
+    func test_readBigDecimal_readsExponentNotationAsWritten() throws {
+        let output = try deserialize(#"{"bigDecimal":1.5e3}"#)
+
+        XCTAssertEqual(output.bigDecimal, try BigDecimal("1.5e3"))
+    }
+
+    func test_readBigDecimal_readsAllDigitsAndPreservesScale() throws {
+        XCTAssertEqual(
+            try deserialize(#"{"bigDecimal":-0.100000000000000000000001}"#).bigDecimal,
+            try BigDecimal("-0.100000000000000000000001")
+        )
+        XCTAssertEqual(try deserialize(#"{"bigDecimal":1.50}"#).bigDecimal, try BigDecimal("1.50"))
+    }
 
     func test_readBigNumbers_readsCollectionsNestedStructuresAndUnions() throws {
         let json = #"{"list":[1,\#(largeInteger)],"map":{"a":0.5},"nested":{"bigInteger":-\#(largeInteger)},"# +
