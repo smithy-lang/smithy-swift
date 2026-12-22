@@ -17,7 +17,6 @@ object ClientRuntimeTypes {
         val HttpClientConfiguration = runtimeSymbol("HttpClientConfiguration", SwiftDeclaration.CLASS)
         val HttpError = runtimeSymbol("HTTPError", SwiftDeclaration.PROTOCOL)
         val SdkHttpClient = runtimeSymbol("SdkHttpClient", SwiftDeclaration.CLASS)
-        val UnknownHttpServiceError = runtimeSymbol("UnknownHTTPServiceError", SwiftDeclaration.STRUCT)
     }
 
     object Middleware {
@@ -25,24 +24,13 @@ object ClientRuntimeTypes {
         val ContentLengthMiddleware = runtimeSymbol("ContentLengthMiddleware", SwiftDeclaration.STRUCT)
         val ContentTypeMiddleware = runtimeSymbol("ContentTypeMiddleware", SwiftDeclaration.STRUCT)
         val ContentMD5Middleware = runtimeSymbol("ContentMD5Middleware", SwiftDeclaration.STRUCT)
-        val DeserializeMiddleware = runtimeSymbol("DeserializeMiddleware", SwiftDeclaration.STRUCT, emptyList(), listOf("SmithyReadWrite"))
         val MutateHeadersMiddleware = runtimeSymbol("MutateHeadersMiddleware", SwiftDeclaration.STRUCT)
         val URLHostMiddleware = runtimeSymbol("URLHostMiddleware", SwiftDeclaration.STRUCT)
         val URLPathMiddleware = runtimeSymbol("URLPathMiddleware", SwiftDeclaration.STRUCT)
-        val QueryItemMiddleware = runtimeSymbol("QueryItemMiddleware", SwiftDeclaration.STRUCT)
-        val HeaderMiddleware = runtimeSymbol("HeaderMiddleware", SwiftDeclaration.STRUCT)
         val IdempotencyTokenMiddleware =
             runtimeSymbol("IdempotencyTokenMiddleware", SwiftDeclaration.STRUCT)
         val SignerMiddleware = runtimeSymbol("SignerMiddleware", SwiftDeclaration.STRUCT)
         val AuthSchemeMiddleware = runtimeSymbol("AuthSchemeMiddleware", SwiftDeclaration.STRUCT)
-        val BodyMiddleware = runtimeSymbol("BodyMiddleware", SwiftDeclaration.STRUCT, emptyList(), listOf("SmithyReadWrite"))
-        val PayloadBodyMiddleware = runtimeSymbol("PayloadBodyMiddleware", SwiftDeclaration.STRUCT)
-        val EventStreamBodyMiddleware = runtimeSymbol("EventStreamBodyMiddleware", SwiftDeclaration.STRUCT)
-        val BlobStreamBodyMiddleware = runtimeSymbol("BlobStreamBodyMiddleware", SwiftDeclaration.STRUCT)
-        val BlobBodyMiddleware = runtimeSymbol("BlobBodyMiddleware", SwiftDeclaration.STRUCT)
-        val EnumBodyMiddleware = runtimeSymbol("EnumBodyMiddleware", SwiftDeclaration.STRUCT)
-        val IntEnumBodyMiddleware = runtimeSymbol("IntEnumBodyMiddleware", SwiftDeclaration.STRUCT)
-        val StringBodyMiddleware = runtimeSymbol("StringBodyMiddleware", SwiftDeclaration.STRUCT)
         val Interceptor = runtimeSymbol("Interceptor", SwiftDeclaration.PROTOCOL)
         val MutableInput = runtimeSymbol("MutableInput", SwiftDeclaration.PROTOCOL)
         val OrchestratorBuilder = runtimeSymbol("OrchestratorBuilder", SwiftDeclaration.CLASS)
@@ -81,12 +69,9 @@ object ClientRuntimeTypes {
         val ClientConfigurationDefaults = runtimeSymbol("ClientConfigurationDefaults", SwiftDeclaration.TYPEALIAS)
         val ClientBuilder = runtimeSymbol("ClientBuilder", SwiftDeclaration.CLASS)
         val Indirect = runtimeSymbol("Indirect", SwiftDeclaration.CLASS)
-        val HeaderDeserializationError = runtimeSymbol("HeaderDeserializationError", SwiftDeclaration.ENUM)
         val quoteHeaderValue = runtimeSymbol("quoteHeaderValue", SwiftDeclaration.FUNC)
         val DefaultClientPlugin = runtimeSymbol("DefaultClientPlugin", SwiftDeclaration.CLASS)
         val DefaultTelemetry = runtimeSymbol("DefaultTelemetry", SwiftDeclaration.ENUM)
-        val splitHeaderListValues = runtimeSymbol("splitHeaderListValues", SwiftDeclaration.FUNC)
-        val splitHttpDateHeaderListValues = runtimeSymbol("splitHttpDateHeaderListValues", SwiftDeclaration.FUNC)
         val OrchestratorBuilder = runtimeSymbol("OrchestratorBuilder", SwiftDeclaration.CLASS, listOf(), listOf("SchemaBasedSerde"))
         val InterceptorProvider = runtimeSymbol("InterceptorProvider", SwiftDeclaration.PROTOCOL)
         val HttpInterceptorProvider = runtimeSymbol("HttpInterceptorProvider", SwiftDeclaration.PROTOCOL)
@@ -105,29 +90,7 @@ object ClientRuntimeTypes {
             runtimeSymbol("[ClientRuntime.SendableHttpInterceptorProviderBox]", null, listOf(Core.SendableHttpInterceptorProviderBox))
     }
 
-    object RestJSON {
-        val RestJSONError = runtimeSymbol("RestJSONError", SwiftDeclaration.STRUCT, emptyList(), listOf("SmithyReadWrite"))
-    }
-
-    object AWSJSON {
-        val AWSJSONError = runtimeSymbol("AWSJSONError", SwiftDeclaration.STRUCT, emptyList(), listOf("SmithyReadWrite"))
-    }
-
-    object RestXML {
-        val RestXMLError = runtimeSymbol("RestXMLError", SwiftDeclaration.STRUCT, emptyList(), listOf("SmithyReadWrite"))
-    }
-
-    object AWSQuery {
-        val AWSQueryError = runtimeSymbol("AWSQueryError", SwiftDeclaration.STRUCT, emptyList(), listOf("SmithyReadWrite"))
-        val QueryCompatibleUtils = runtimeSymbol("QueryCompatibleUtils", SwiftDeclaration.ENUM, emptyList(), listOf("SmithyReadWrite"))
-    }
-
-    object EC2Query {
-        val EC2QueryError = runtimeSymbol("EC2QueryError", SwiftDeclaration.STRUCT, emptyList(), listOf("SmithyReadWrite"))
-    }
-
     object RpcV2Cbor {
-        val RpcV2CborError = runtimeSymbol("RpcV2CborError", SwiftDeclaration.STRUCT, emptyList(), listOf("SmithyReadWrite"))
         val CborValidateResponseHeaderMiddleware = runtimeSymbol("CborValidateResponseHeaderMiddleware", SwiftDeclaration.STRUCT)
     }
 }

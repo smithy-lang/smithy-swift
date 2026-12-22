@@ -8,12 +8,12 @@ package software.amazon.smithy.swift.codegen.traits
 import io.kotest.matchers.string.shouldContainOnlyOnce
 import org.junit.jupiter.api.Test
 import software.amazon.smithy.swift.codegen.getFileContents
-import software.amazon.smithy.swift.codegen.protocolspecificserde.xml.setupTests
+import software.amazon.smithy.swift.codegen.protocolgeneratormocks.setupRestXMLTests
 
 class IdempotencyTokenTraitTests {
     @Test
     fun `generates idempotent middleware`() {
-        val context = setupTests("Isolated/idempotencyToken.smithy", "aws.protocoltests.restxml#RestXml")
+        val context = setupRestXMLTests("Isolated/idempotencyToken.smithy", "aws.protocoltests.restxml#RestXml")
         val contents = getFileContents(context.manifest, "RestXml/Sources/RestXml/RestXmlProtocolClient.swift")
         val expectedContents = """
         builder.interceptors.add(ClientRuntime.IdempotencyTokenMiddleware<IdempotencyTokenWithStructureInput, IdempotencyTokenWithStructureOutput>(keyPath: \.token))

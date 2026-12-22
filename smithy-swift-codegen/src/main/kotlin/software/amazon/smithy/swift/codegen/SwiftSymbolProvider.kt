@@ -49,7 +49,6 @@ import software.amazon.smithy.model.traits.InputTrait
 import software.amazon.smithy.model.traits.SparseTrait
 import software.amazon.smithy.model.traits.StreamingTrait
 import software.amazon.smithy.swift.codegen.customtraits.NestedTrait
-import software.amazon.smithy.swift.codegen.integration.serde.SerdeUtils
 import software.amazon.smithy.swift.codegen.lang.swiftReservedWords
 import software.amazon.smithy.swift.codegen.model.SymbolProperty
 import software.amazon.smithy.swift.codegen.model.boxed
@@ -88,11 +87,6 @@ class SwiftSymbolProvider(
     private val logger = Logger.getLogger(SwiftSymbolProvider::class.java.name)
     private val escaper: Escaper
     private val nullableIndex: NullableIndex
-
-    // BigInteger & BigDecimal shapes are only given arbitrary-precision types by schema-based serde.
-    // For other services they remain Int & Double.
-    private val useArbitraryPrecision: Boolean =
-        service?.let { SerdeUtils.useSchemaBased(swiftSettings, it) } ?: swiftSettings.forceSchemaBased
 
     // model depth; some shapes use `toSymbol()` internally as they convert (e.g.) member shapes to symbols, this tracks
     // how deep in the model we have recursed
@@ -140,11 +134,9 @@ class SwiftSymbolProvider(
 
     override fun shortShape(shape: ShortShape): Symbol = numberShape(shape, "Int16")
 
-    override fun bigIntegerShape(shape: BigIntegerShape): Symbol =
-        if (useArbitraryPrecision) arbitraryPrecisionShape(shape, "BigInteger") else numberShape(shape, "Int")
+    override fun bigIntegerShape(shape: BigIntegerShape): Symbol = arbitraryPrecisionShape(shape, "BigInteger")
 
-    override fun bigDecimalShape(shape: BigDecimalShape): Symbol =
-        if (useArbitraryPrecision) arbitraryPrecisionShape(shape, "BigDecimal") else numberShape(shape, "Double")
+    override fun bigDecimalShape(shape: BigDecimalShape): Symbol = arbitraryPrecisionShape(shape, "BigDecimal")
 
     private fun arbitraryPrecisionShape(
         shape: Shape,
@@ -275,9 +267,7 @@ class SwiftSymbolProvider(
     }
 
     override fun documentShape(shape: DocumentShape): Symbol =
-        createSymbolBuilder(shape, "Document", "Smithy", SwiftDeclaration.STRUCT, true)
-            .addDependency(SwiftDependency.SMITHY_READ_WRITE)
-            .build()
+        createSymbolBuilder(shape, "Document", "Smithy", SwiftDeclaration.STRUCT, true).build()
 
     override fun serviceShape(shape: ServiceShape): Symbol {
         val name = swiftSettings.clientBaseName
@@ -411,7 +401,6 @@ class SwiftSymbolProvider(
                 builder.defaultValue(defaultValueLiteral + decimal)
             }
             is BigIntegerShape, is BigDecimalShape -> {
-                if (!useArbitraryPrecision) return builder.defaultValue(defaultValueLiteral)
                 val typeName = if (targetShape is BigIntegerShape) "BigInteger" else "BigDecimal"
                 val decimal = java.math.BigDecimal(defaultValueLiteral)
                 val plainLiteral =
