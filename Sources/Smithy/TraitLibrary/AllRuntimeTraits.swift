@@ -14,6 +14,7 @@ public let allRuntimeTraitTypes: [any Trait.Type] = [
     AWSQueryErrorTrait.self,
     ClientOptionalTrait.self,
     DefaultTrait.self,
+    EC2QueryNameTrait.self,
     EnumValueTrait.self,
     ErrorTrait.self,
     EventHeaderTrait.self,
@@ -31,12 +32,18 @@ public let allRuntimeTraitTypes: [any Trait.Type] = [
     MediaTypeTrait.self,
     OutputTrait.self,
     RequiredTrait.self,
+    S3UnwrappedXMLOutputTrait.self,
     SensitiveTrait.self,
     SparseTrait.self,
     StreamingTrait.self,
     TimestampFormatTrait.self,
+    XMLAttributeTrait.self,
+    XMLFlattenedTrait.self,
+    XMLNamespaceTrait.self,
+    XMLNameTrait.self,
     UnitTypeTrait.self, // UnitTypeTrait will only ever appear in Prelude.unitSchema
 
     // Synthetic traits
+    OriginalShapeIDTrait.self,
     TargetsUnitTrait.self,
 ]

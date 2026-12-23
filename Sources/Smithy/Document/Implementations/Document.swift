@@ -87,6 +87,14 @@ public extension Document {
         try document.asBigDecimal()
     }
 
+    func asBigIntegerValue() throws -> BigInteger {
+        try document.asBigIntegerValue()
+    }
+
+    func asBigDecimalValue() throws -> BigDecimal {
+        try document.asBigDecimalValue()
+    }
+
     func asBlob() throws -> Data {
         try document.asBlob()
     }

@@ -20,6 +20,7 @@ import class Smithy.Context
 import protocol Smithy.RequestMessage
 import protocol Smithy.ResponseMessage
 import SmithyHTTPAPI
+import SmithyHTTPAuthAPI
 import enum SmithyRetriesAPI.RetryError
 import struct SmithyRetriesAPI.RetryErrorInfo
 import protocol SmithyRetriesAPI.RetryStrategy
@@ -85,7 +86,10 @@ public struct Orchestrator<
     private let retryStrategy: (any RetryStrategy)?
     private let retryErrorInfoProvider: (Error) -> RetryErrorInfo?
     private let longPollingBackoffProvider: ((Context, RetryErrorInfo, Int) async -> TimeInterval?)?
-    private let clockSkewProvider: ClockSkewProvider<RequestType, ResponseType>
+    private let clientSkew: ClientSkew?
+    private let legacyClockSkewProvider: (@Sendable (RequestType, ResponseType, Error, TimeInterval?) -> TimeInterval?)?
+    private let clockSkewErrorClassifier: ClockSkewErrorClassifier
+    private let now: @Sendable () -> Date
     private let telemetry: OrchestratorTelemetry
     private let selectAuthScheme: SelectAuthScheme
     private let applyEndpoint: any ApplyEndpoint<RequestType>
@@ -107,11 +111,11 @@ public struct Orchestrator<
             self.retryErrorInfoProvider = { _ in nil }
         }
 
-        if let clockSkewProvider = builder.clockSkewProvider {
-            self.clockSkewProvider = clockSkewProvider
-        } else {
-            self.clockSkewProvider = { (_, _, _, _) in nil }
-        }
+        // A legacy provider replaces the built-in clock skew correction.
+        self.legacyClockSkewProvider = builder.legacyClockSkewProvider
+        self.clientSkew = builder.legacyClockSkewProvider == nil ? builder.clientSkew : nil
+        self.clockSkewErrorClassifier = builder.clockSkewErrorClassifier ?? DefaultClockSkewErrorClassifier.classifier()
+        self.now = builder.now
 
         if let selectAuthScheme = builder.selectAuthScheme {
             self.selectAuthScheme = selectAuthScheme
@@ -160,6 +164,9 @@ public struct Orchestrator<
         try await interceptors.modifyBeforeRetryLoop(context: context)
         try await interceptors.readBeforeAttempt(context: context)
 
+        // The presigned request is signed with the client's current skew, as an executed operation would be.
+        context.getAttributes().attemptClockSkew = clientSkew?.value
+
         let selectedAuthScheme = try await selectAuthScheme.select(attributes: context.getAttributes())
         let withEndpoint = try await applyEndpoint.apply(
             request: context.getRequest(),
@@ -174,6 +181,7 @@ public struct Orchestrator<
         // The endpoint resolver may have refined selectedAuthScheme
         // (signingName, signingRegion). Prefer the refined version.
         let signingScheme = context.getAttributes().selectedAuthScheme ?? selectedAuthScheme
+        await applyLegacyClockSkew(context: context)
         let signed = try await applySigner.apply(
             request: context.getRequest(),
             selectedAuthScheme: signingScheme,
@@ -241,6 +249,9 @@ public struct Orchestrator<
                 try await interceptors.readAfterSerialization(context: context)
                 try await interceptors.modifyBeforeRetryLoop(context: context)
 
+                // AttemptSkew is scoped to this operation's attempts and seeded from ClientSkew
+                context.getAttributes().attemptClockSkew = clientSkew?.value
+
                 // Skip retries if a strategy wasn't provided
                 if let retryStrategy = self.retryStrategy {
                     try await enterRetryLoop(context: context, strategy: retryStrategy)
@@ -278,33 +289,28 @@ public struct Orchestrator<
         attemptCount: Int
     ) async {
         let copiedRequest = context.getRequest().toBuilder().build()
+        let attemptSkew = context.getAttributes().attemptClockSkew ?? 0.0
 
-        await attempt(context: context, attemptCount: attemptCount)
+        let candidateSkew = await attempt(context: context, attemptCount: attemptCount)
 
         do {
             _ = try context.getOutput()
             await strategy.recordSuccess(token: token)
         } catch {
-            let clockSkewStore = ClockSkewStore.shared
+            // A clock skew error is retried when the signing time was off from the service's clock by more
+            // than the detection threshold. The signing time was off by `attemptSkew - candidateSkew`.
             var clockSkewErrorInfo: RetryErrorInfo?
-
-            // Clock skew can't be calculated when there is no request/response, so safe-unwrap them
-            if let request = context.getRequest(), let response = context.getResponse() {
-                // Assign clock skew to local var to prevent capturing self in block below
-                let clockSkewProvider = self.clockSkewProvider
-                // Check for clock skew, and if found, store in the shared map of hosts to clock skews
-                let clockSkewDidChange = await clockSkewStore.setClockSkew(host: request.host) { @Sendable previous in
-                    clockSkewProvider(request, response, error, previous)
-                }
-                // Retry only if the new clock skew is different than previous.
-                // If clock skew was unchanged on this errored request, then clock skew is likely not the
-                // cause of the error
-                if clockSkewDidChange {
+            if let legacyClockSkewProvider {
+                if await legacyClockSkewDidChange(context: context, error: error, provider: legacyClockSkewProvider) {
                     clockSkewErrorInfo = .clockSkewErrorInfo
                 }
+            } else if let candidateSkew,
+                      clockSkewErrorClassifier(error),
+                      abs(attemptSkew - candidateSkew) > ClockSkewCorrection.detectionThreshold {
+                clockSkewErrorInfo = .clockSkewErrorInfo
             }
 
-            // If clock skew was found or has substantially changed, then retry on that
+            // If the error is a clock skew error, retry on that
             // Else get errorInfo on the error
             guard let errorInfo = clockSkewErrorInfo ?? retryErrorInfoProvider(error) else { return }
 
@@ -354,8 +360,12 @@ public struct Orchestrator<
         }
     }
 
+    /// Runs one attempt.
+    /// - Returns: The skew measured from this attempt's response, or `nil` if there is none.
+    @discardableResult
     // swiftlint:disable:next function_body_length
-    private func attempt(context: InterceptorContextType, attemptCount: Int) async {
+    private func attempt(context: InterceptorContextType, attemptCount: Int) async -> TimeInterval? {
+        var candidateSkew: TimeInterval?
         // If anything in here fails, the attempt short-circuits and we go to modifyBeforeAttemptCompletion,
         // with the thrown error in context.result
         let telemetryContext = telemetry.contextManager.current()
@@ -427,6 +437,7 @@ public struct Orchestrator<
                 // The endpoint resolver may have refined selectedAuthScheme
                 // (signingName, signingRegion). Prefer the refined version.
                 let signingScheme = context.getAttributes().selectedAuthScheme ?? selectedAuthScheme
+                await applyLegacyClockSkew(context: context)
                 // START - smithy.client.call.auth.signing_duration
                 let signingStart = Date().timeIntervalSinceReferenceDate
                 let signed = try await applySigner.apply(
@@ -447,11 +458,19 @@ public struct Orchestrator<
                 try await interceptors.modifyBeforeTransmit(context: context)
                 try await interceptors.readBeforeTransmit(context: context)
 
+                let timeRequestSent = now()
                 let response = try await executeRequest.execute(
                     request: context.getRequest(),
                     attributes: context.getAttributes()
                 )
+                let timeResponseReceived = now()
                 context.updateResponse(updated: response)
+                candidateSkew = recordClockSkew(
+                    timeRequestSent: timeRequestSent,
+                    timeResponseReceived: timeResponseReceived,
+                    response: response,
+                    attributes: context.getAttributes()
+                )
 
                 try await interceptors.readAfterTransmit(context: context)
                 try await interceptors.modifyBeforeDeserialization(context: context)
@@ -488,6 +507,48 @@ public struct Orchestrator<
                 context.setResult(result: .failure(error))
             }
         }
+        return candidateSkew
+    }
+
+    /// Legacy behavior: signs with the skew stored for the request's host, if a legacy provider is set.
+    private func applyLegacyClockSkew(context: InterceptorContextType) async {
+        guard legacyClockSkewProvider != nil else { return }
+        let host = context.getRequest().host
+        context.getAttributes().attemptClockSkew = await ClockSkewStore.shared.clockSkew(host: host)
+    }
+
+    /// Legacy behavior: stores the provider's skew for the request's host.
+    /// - Returns: `true` if the stored skew changed, which the orchestrator treats as a reason to retry.
+    private func legacyClockSkewDidChange(
+        context: InterceptorContextType,
+        error: Error,
+        provider: @escaping @Sendable (RequestType, ResponseType, Error, TimeInterval?) -> TimeInterval?
+    ) async -> Bool {
+        // Clock skew can't be calculated when there is no request/response, so safe-unwrap them
+        guard let request = context.getRequest(), let response = context.getResponse() else { return false }
+        return await ClockSkewStore.shared.setClockSkew(host: request.host) { @Sendable previous in
+            provider(request, response, error, previous)
+        }
+    }
+
+    /// Records the skew measured from a response as both the operation's `AttemptSkew` and the client's `ClientSkew`.
+    ///
+    /// Skew is recorded from every response that yields a candidate, whether or not the request succeeded.
+    private func recordClockSkew(
+        timeRequestSent: Date,
+        timeResponseReceived: Date,
+        response: ResponseType,
+        attributes: Context
+    ) -> TimeInterval? {
+        guard let clientSkew, let httpResponse = response as? HTTPResponse else { return nil }
+        guard let candidate = ClockSkewCorrection.candidateSkew(
+            timeRequestSent: timeRequestSent,
+            timeResponseReceived: timeResponseReceived,
+            response: httpResponse
+        ) else { return nil }
+        attributes.attemptClockSkew = candidate
+        clientSkew.value = candidate
+        return candidate
     }
 
     private func startCompletion(context: InterceptorContextType) async throws -> OutputType {

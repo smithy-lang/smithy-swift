@@ -13,8 +13,6 @@ import class SmithyHTTPAPI.HTTPRequest
 import class SmithyHTTPAPI.HTTPRequestBuilder
 
 public struct BlobStreamBodyMiddleware<OperationStackInput, OperationStackOutput> {
-    public let id: Swift.String = "BlobStreamBodyMiddleware"
-
     let keyPath: KeyPath<OperationStackInput, ByteStream?>
 
     public init(keyPath: KeyPath<OperationStackInput, ByteStream?>) {

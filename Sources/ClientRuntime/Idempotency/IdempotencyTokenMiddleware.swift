@@ -10,7 +10,6 @@ import class SmithyHTTPAPI.HTTPRequest
 import class SmithyHTTPAPI.HTTPResponse
 
 public struct IdempotencyTokenMiddleware<OperationStackInput, OperationStackOutput> {
-    public let id: Swift.String = "IdempotencyTokenMiddleware"
     private let keyPath: WritableKeyPath<OperationStackInput, String?>
 
     public init(keyPath: WritableKeyPath<OperationStackInput, String?>) {

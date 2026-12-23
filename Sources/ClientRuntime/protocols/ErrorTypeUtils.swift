@@ -25,4 +25,12 @@ public extension HTTPResponse {
     var requestID2: String? {
         return headers.value(for: "x-amz-id-2")
     }
+
+    /// The request ID in the response headers: the value of the `x-amz-request-id` header, used by S3, else of the
+    /// `x-amzn-RequestId` header, used by most other AWS services.
+    ///
+    /// Header names are matched case-insensitively.
+    var requestIDFromHeaders: String? {
+        return requestID ?? headers.value(for: "x-amzn-RequestId")
+    }
 }

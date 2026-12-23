@@ -10,8 +10,6 @@ import class SmithyHTTPAPI.HTTPRequest
 import class SmithyHTTPAPI.HTTPResponse
 
 public struct URLHostMiddleware<OperationStackInput, OperationStackOutput> {
-    public let id: String = "\(String(describing: OperationStackInput.self))URLHostMiddleware"
-
     let host: String?
     let hostPrefix: String?
 

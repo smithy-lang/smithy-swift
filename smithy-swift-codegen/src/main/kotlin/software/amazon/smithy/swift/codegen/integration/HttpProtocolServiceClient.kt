@@ -42,6 +42,9 @@ open class HttpProtocolServiceClient(
             // One retry strategy is shared across all operations of a client so the retry
             // quota / token bucket persists across calls.
             writer.write("let retryStrategy: \$N", SmithyRetriesTypes.DefaultRetryStrategy)
+            // One ClientSkew is shared across all operations of a client. It is nil when clock skew
+            // correction is disabled.
+            writer.write("let clientSkew: \$N?", ClientRuntimeTypes.Core.ClientSkew)
             writer.write("")
             // Add Config typealias for backward compatibility - points to deprecated class
             // This satisfies the Client protocol's associated type requirement
@@ -75,6 +78,10 @@ open class HttpProtocolServiceClient(
             writer.write(
                 "self.retryStrategy = \$N(options: config.retryStrategyOptions)",
                 SmithyRetriesTypes.DefaultRetryStrategy,
+            )
+            writer.write(
+                "self.clientSkew = config.disableClockSkewCorrection ? nil : \$N()",
+                ClientRuntimeTypes.Core.ClientSkew,
             )
         }
         writer.write("")

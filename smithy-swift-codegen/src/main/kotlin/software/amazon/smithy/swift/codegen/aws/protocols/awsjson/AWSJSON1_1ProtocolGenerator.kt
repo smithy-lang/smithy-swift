@@ -28,14 +28,14 @@ open class AWSJSON1_1ProtocolGenerator(
     userAgentMiddlewareFactory: ((ProtocolGenerator.GenerationContext) -> MiddlewareRenderable)? = null,
     private val xAmzTargetMiddlewareFactory: ((ProtocolGenerator.GenerationContext) -> MiddlewareRenderable)? = null,
     serviceErrorProtocolSymbolOverride: Symbol? = null,
-    clockSkewProviderSymbolOverride: Symbol? = null,
+    clockSkewErrorClassifierSymbolOverride: Symbol? = null,
     retryErrorInfoProviderSymbolOverride: Symbol? = null,
 ) : SmithyHTTPBindingProtocolGenerator(
         customizations,
         operationEndpointResolverMiddlewareFactory,
         userAgentMiddlewareFactory,
         serviceErrorProtocolSymbolOverride,
-        clockSkewProviderSymbolOverride,
+        clockSkewErrorClassifierSymbolOverride,
         retryErrorInfoProviderSymbolOverride,
     ) {
     override val defaultContentType = "application/x-amz-json-1.1"
@@ -72,6 +72,7 @@ open class AWSJSON1_1ProtocolGenerator(
         // Remove this middleware as it will be handled by a plugin
         operationMiddleware.removeMiddleware(operation, "OperationInputUrlPathMiddleware")
         operationMiddleware.removeMiddleware(operation, "OperationInputQueryItemMiddleware")
+        operationMiddleware.removeMiddleware(operation, "OperationInputHeadersMiddleware")
 
         val resolver = getProtocolHttpBindingResolver(ctx, defaultContentType)
         operationMiddleware.removeMiddleware(operation, "ContentTypeMiddleware")

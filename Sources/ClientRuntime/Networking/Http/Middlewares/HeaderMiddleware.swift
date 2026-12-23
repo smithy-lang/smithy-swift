@@ -11,8 +11,6 @@ import class SmithyHTTPAPI.HTTPRequest
 import class SmithyHTTPAPI.HTTPRequestBuilder
 
 public struct HeaderMiddleware<OperationStackInput, OperationStackOutput> {
-    public let id: String = "\(String(describing: OperationStackInput.self))HeadersMiddleware"
-
     let headerProvider: HeaderProvider<OperationStackInput>
 
     public init(_ headerProvider: @escaping HeaderProvider<OperationStackInput>) {

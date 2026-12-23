@@ -31,6 +31,9 @@ public enum DefaultRetryErrorInfoProvider: RetryErrorInfoProvider, Sendable {
             guard type.isRetryable else { return nil }
             let errorType: RetryErrorType = type.isThrottling ? .throttling : type.fault.retryErrorType
             return .init(errorType: errorType, retryAfterHint: nil, isTimeout: false)
+        } else if let code = (error as? HTTPError)?.httpResponse.statusCode, code == .tooManyRequests {
+            // A 429 that is not a modeled error is treated as throttling.
+            return .init(errorType: .throttling, retryAfterHint: nil, isTimeout: false)
         } else if let code = (error as? HTTPError)?.httpResponse.statusCode, retryableStatusCodes.contains(code) {
             return .init(errorType: .serverError, retryAfterHint: nil, isTimeout: false)
         } else if (error as NSError).domain == NSURLErrorDomain, (error as NSError).code == -1005 {
@@ -48,6 +51,16 @@ public enum DefaultRetryErrorInfoProvider: RetryErrorInfoProvider, Sendable {
             // NSURLErrorTimedOut =             -1001
             // "The request timed out."
             return .init(errorType: .transient, retryAfterHint: nil, isTimeout: true)
+        } else if (error as NSError).domain == NSURLErrorDomain, (error as NSError).code == -1003 {
+            // Domain == "NSURLErrorDomain"
+            // NSURLErrorCannotFindHost =       -1003
+            // "A server with the specified hostname could not be found." (DNS lookup failed)
+            return .init(errorType: .transient, retryAfterHint: nil, isTimeout: false)
+        } else if (error as NSError).domain == NSURLErrorDomain, (error as NSError).code == -1004 {
+            // Domain == "NSURLErrorDomain"
+            // NSURLErrorCannotConnectToHost =  -1004
+            // "Could not connect to the server."
+            return .init(errorType: .transient, retryAfterHint: nil, isTimeout: false)
         } else if let crtError = error as? CommonRunTimeError,
                   case .crtError(let crtErrorStruct) = crtError,
                   crtErrorStruct.code == 1051 {

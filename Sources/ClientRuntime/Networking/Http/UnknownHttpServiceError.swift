@@ -12,6 +12,9 @@ public struct UnknownHTTPServiceError: ServiceError, HTTPError, Error {
     public var message: String?
 
     public var httpResponse: HTTPResponse
+
+    /// The ID of the request that resulted in this error, if known.
+    public var requestID: String?
 }
 
 extension UnknownHTTPServiceError {
@@ -20,11 +23,18 @@ extension UnknownHTTPServiceError {
     /// - Parameters:
     ///   - httpResponse: The `HTTPResponse` for this error.
     ///   - message: The message associated with this error. Defaults to `nil`.
-    ///   - errorType: The error type associated with this error.  Defaults to `nil`.
-    public init(httpResponse: HTTPResponse, message: String? = nil, typeName: String? = nil) {
+    ///   - typeName: The error type associated with this error.  Defaults to `nil`.
+    ///   - requestID: The ID of the request that resulted in this error.  Defaults to `nil`.
+    public init(
+        httpResponse: HTTPResponse,
+        message: String? = nil,
+        typeName: String? = nil,
+        requestID: String? = nil
+    ) {
         self.typeName = typeName
         self.httpResponse = httpResponse
         self.message = message
+        self.requestID = requestID
     }
 }
 

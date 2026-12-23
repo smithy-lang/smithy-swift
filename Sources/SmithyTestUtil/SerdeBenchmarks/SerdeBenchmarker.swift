@@ -23,6 +23,25 @@ public struct SerdeBenchmarker {
         telemetryProvider: SerdeBenchmarkTelemetryProvider,
         operation: () async throws -> Void
     ) async throws {
+        // Run one benchmark at a time, even when tests run in parallel, so that benchmarks do not skew
+        // each other's timings or overwrite each other's results.
+        await SerdeBenchmarkLock.shared.acquire()
+        do {
+            try await run(id: id, type: type, path: path, telemetryProvider: telemetryProvider, operation: operation)
+        } catch {
+            await SerdeBenchmarkLock.shared.release()
+            throw error
+        }
+        await SerdeBenchmarkLock.shared.release()
+    }
+
+    private func run(
+        id: String,
+        type: TestType,
+        path: String,
+        telemetryProvider: SerdeBenchmarkTelemetryProvider,
+        operation: () async throws -> Void
+    ) async throws {
         // Parameters for serde benchmark repeated runs
         let warmups = 1000
         let minRuns = 1000

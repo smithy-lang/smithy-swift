@@ -16,11 +16,17 @@ let package = Package(
         .package(url: "https://github.com/awslabs/aws-crt-swift.git", branch: "main"),
 
         // ClientRuntime tests use swift-log.  Keep this spec same as in smithy-swift
-        .package(url: "https://github.com/apple/swift-log.git", from: "1.0.0"),
+        .package(url: "https://github.com/apple/swift-log.git", "1.0.0"..<"1.17.0"),
 
         // Generated test SDKs.  Models are in build/model.  Use them where Smithy generates them.
         // Run bash script ./scripts/codegen.sh from smithy-swift root to generate or regenerate these files
         testSDKPackage("AWSJSON"),
+        testSDKPackage("AWSJSONErrors"),
+        testSDKPackage("AWSJSONEventStream"),
+        testSDKPackage("AWSQueryProtocol"),
+        testSDKPackage("BigNum"),
+        testSDKPackage("EC2QueryProtocol"),
+        testSDKPackage("EndpointBDD"),
         testSDKPackage("EventStream"),
         testSDKPackage("HTTPBindings"),
         testSDKPackage("HTTPHeader"),
@@ -33,7 +39,10 @@ let package = Package(
         testSDKPackage("MaxRecursion"),
         testSDKPackage("NullTolerance"),
         testSDKPackage("RestJSON1Response"),
+        testSDKPackage("RestXMLProtocol"),
+        testSDKPackage("RPCv2CBORErrors"),
         testSDKPackage("StringSerializer"),
+        testSDKPackage("UnionDebugDescription"),
         testSDKPackage("Waiters"),
     ],
     targets: [
@@ -50,8 +59,22 @@ let package = Package(
                 .product(name: "SmithyCBOR", package: "smithy-swift"),
                 .product(name: "Smithy", package: "smithy-swift"),
                 .product(name: "AwsCommonRuntimeKit", package: "aws-crt-swift"),
+                testSDKProduct("BigNum"),
                 testSDKProduct("MaxRecursion"),
                 testSDKProduct("NullTolerance"),
+            ]
+        ),
+        .testTarget(
+            name: "EndpointBDDTests",
+            dependencies: [
+                .product(name: "ClientRuntime", package: "smithy-swift"),
+                testSDKProduct("EndpointBDD"),
+            ]
+        ),
+        .testTarget(
+            name: "UnionDebugDescriptionTests",
+            dependencies: [
+                testSDKProduct("UnionDebugDescription"),
             ]
         ),
         .testTarget(
@@ -63,6 +86,7 @@ let package = Package(
                 .product(name: "SmithyTimestamps", package: "smithy-swift"),
                 .product(name: "SmithyTestUtil", package: "smithy-swift"),
                 testSDKProduct("AWSJSON"),
+                testSDKProduct("BigNum"),
                 testSDKProduct("JSONName"),
                 testSDKProduct("NullTolerance"),
                 testSDKProduct("MaxRecursion"),
@@ -138,7 +162,9 @@ let package = Package(
         .testTarget(
             name: "SmithyFormURLTests",
             dependencies: [
+                .product(name: "Smithy", package: "smithy-swift"),
                 .product(name: "SmithyFormURL", package: "smithy-swift"),
+                .product(name: "SmithySerialization", package: "smithy-swift"),
                 .product(name: "ClientRuntime", package: "smithy-swift"),
             ]
         ),
@@ -152,12 +178,17 @@ let package = Package(
             name: "SmithyTestUtilTests",
             dependencies: [
                 .product(name: "SmithyTestUtil", package: "smithy-swift"),
+                .product(name: "SmithyStreams", package: "smithy-swift"),
+                .product(name: "SmithyEventStreams", package: "smithy-swift"),
+                .product(name: "SmithyEventStreamsAPI", package: "smithy-swift"),
             ]
         ),
         .testTarget(
             name: "SmithyEventStreamsTests",
             dependencies: [
                 .product(name: "SmithyEventStreams", package: "smithy-swift"),
+                .product(name: "SmithyHTTPAPI", package: "smithy-swift"),
+                .product(name: "SmithyStreams", package: "smithy-swift"),
                 .product(name: "SmithyAWSJSON", package: "smithy-swift"),
                 .product(name: "SmithySerialization", package: "smithy-swift"),
                 testSDKProduct("EventStream"),
@@ -193,6 +224,7 @@ let package = Package(
                 .product(name: "Smithy", package: "smithy-swift"),
                 .product(name: "SmithyJSON", package: "smithy-swift"),
                 .product(name: "SmithyTimestamps", package: "smithy-swift"),
+                testSDKProduct("BigNum"),
                 testSDKProduct("HTTPBindings"),
                 testSDKProduct("HTTPHeader"),
                 testSDKProduct("HTTPLabel"),
@@ -200,6 +232,61 @@ let package = Package(
                 testSDKProduct("HTTPPrefixHeaders"),
                 testSDKProduct("HTTPQuery"),
                 testSDKProduct("HTTPQueryParams"),
+            ]
+        ),
+        .testTarget(
+            name: "SmithyAWSJSONTests",
+            dependencies: [
+                .product(name: "SmithyAWSJSON", package: "smithy-swift"),
+                .product(name: "ClientRuntime", package: "smithy-swift"),
+                .product(name: "Smithy", package: "smithy-swift"),
+                .product(name: "SmithyEventStreams", package: "smithy-swift"),
+                .product(name: "SmithyEventStreamsAPI", package: "smithy-swift"),
+                .product(name: "SmithyHTTPAPI", package: "smithy-swift"),
+                .product(name: "SmithySerialization", package: "smithy-swift"),
+                .product(name: "SmithyStreams", package: "smithy-swift"),
+                testSDKProduct("AWSJSONEventStream"),
+                testSDKProduct("AWSJSONErrors"),
+            ]
+        ),
+        .testTarget(
+            name: "SmithyAWSQueryTests",
+            dependencies: [
+                .product(name: "SmithyAWSQuery", package: "smithy-swift"),
+                .product(name: "ClientRuntime", package: "smithy-swift"),
+                .product(name: "Smithy", package: "smithy-swift"),
+                .product(name: "SmithyHTTPAPI", package: "smithy-swift"),
+                testSDKProduct("AWSQueryProtocol"),
+            ]
+        ),
+        .testTarget(
+            name: "SmithyEC2QueryTests",
+            dependencies: [
+                .product(name: "SmithyEC2Query", package: "smithy-swift"),
+                .product(name: "ClientRuntime", package: "smithy-swift"),
+                .product(name: "Smithy", package: "smithy-swift"),
+                .product(name: "SmithyHTTPAPI", package: "smithy-swift"),
+                testSDKProduct("EC2QueryProtocol"),
+            ]
+        ),
+        .testTarget(
+            name: "SmithyRestXMLTests",
+            dependencies: [
+                .product(name: "SmithyRestXML", package: "smithy-swift"),
+                .product(name: "ClientRuntime", package: "smithy-swift"),
+                .product(name: "Smithy", package: "smithy-swift"),
+                .product(name: "SmithyHTTPAPI", package: "smithy-swift"),
+                testSDKProduct("RestXMLProtocol"),
+            ]
+        ),
+        .testTarget(
+            name: "SmithyRPCv2CBORTests",
+            dependencies: [
+                .product(name: "SmithyRPCv2CBOR", package: "smithy-swift"),
+                .product(name: "ClientRuntime", package: "smithy-swift"),
+                .product(name: "Smithy", package: "smithy-swift"),
+                .product(name: "SmithyHTTPAPI", package: "smithy-swift"),
+                testSDKProduct("RPCv2CBORErrors"),
             ]
         ),
         .testTarget(
@@ -211,6 +298,7 @@ let package = Package(
                 .product(name: "SmithyStreams", package: "smithy-swift"),
                 .product(name: "SmithySerialization", package: "smithy-swift"),
                 .product(name: "ClientRuntime", package: "smithy-swift"),
+                testSDKProduct("HTTPPayload"),
                 testSDKProduct("RestJSON1Response"),
             ]
         ),

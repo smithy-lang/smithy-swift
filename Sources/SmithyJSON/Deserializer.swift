@@ -8,11 +8,15 @@
 import struct Foundation.Data
 import struct Foundation.Date
 import class Foundation.JSONSerialization
+import class Foundation.NSDecimalNumber
 import class Foundation.NSNumber
+import class Foundation.NSString
 @_spi(SchemaBasedSerde)
 @_spi(SmithyDocumentImpl) import Smithy
 @_spi(SchemaBasedSerde)
 import struct SmithySerialization.DecodedNull
+@_spi(SchemaBasedSerde)
+import class SmithySerialization.DefaultValueDeserializer
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.DeserializableStruct
 import struct SmithySerialization.SerializerError
@@ -48,26 +52,7 @@ public final class Deserializer: ShapeDeserializer {
 
         // Pre-fill members that have the required trait but no default with a zero/false/empty value.
         for member in memberSchemas where member.hasTrait(RequiredTrait.self) && !member.hasTrait(DefaultTrait.self) {
-            let deserializer: Deserializer
-            switch member.target!.type {
-            case .structure, .union, .map:
-                deserializer = Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: .object([:]))
-            case .list, .set:
-                deserializer = Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: .list([]))
-            case .string:
-                deserializer = Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: .string(""))
-            case .byte, .short, .integer, .long, .bigInteger, .float, .double, .bigDecimal:
-                deserializer = Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: .number(0))
-            case .timestamp:
-                deserializer = Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: Self.epochNode(for: member))
-            case .boolean:
-                deserializer = Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: .bool(false))
-            case .blob:
-                deserializer = Deserializer(usesJSONNameTrait: usesJSONNameTrait, node: .string(""))
-            default:
-                continue
-            }
-            try value.deserializeMember(member, deserializer)
+            try value.deserializeMember(member, Self.defaultValueDeserializer)
         }
 
         // Iterate over JSON elements of object & call consumer with the appropriate member.
@@ -184,15 +169,57 @@ public final class Deserializer: ShapeDeserializer {
         }
     }
 
-    public func readBigInteger(_ schema: Schema) throws -> Int64 {
+    // JSON-based protocols write bigInteger & bigDecimal as JSON numbers.  JSONSerialization, which parses them,
+    // may have already rounded a number that doesn't fit its fixed-width types; that loss is accepted in these
+    // protocols, so the number is read from whatever JSONSerialization retained.
+
+    public func readBigInteger(_ schema: Schema) throws -> BigInteger {
         try nullCheck()
         guard case .number(let number) = value else { throw SerializerError("Expected number") }
-        guard let bigInt = Int64(exactly: number.int64Value) else { throw SerializerError("Number is not Int64") }
-        return bigInt
+
+        // A number that JSONSerialization read as an integer, or as a decimal that it holds exactly, has the
+        // digits that were sent.
+        let isDouble = !(number is NSDecimalNumber) && ["d", "f"].contains(String(cString: number.objCType))
+        if !isDouble, let bigInteger = try? BigInteger(number.stringValue) { return bigInteger }
+
+        // A number held as a Double may have been rounded, and the platform decides how its text is written, e.g.
+        // "1e+20" or "100000000000000000000".  The Double's shortest text is the same everywhere.
+        let text = "\(number.doubleValue)"
+        guard let wholeNumber = Self.wholeNumber(fromDoubleText: text) else {
+            throw SerializerError("Number \(number.stringValue) is not a whole number that can be read exactly")
+        }
+        return try BigInteger(wholeNumber)
     }
 
-    public func readBigDecimal(_ schema: Schema) throws -> Double {
-        try readDouble(schema)
+    /// Expands the shortest text of a double, e.g. "1.5e+20" or "5.0", to the digits of a whole number.
+    ///
+    /// A double prints the fewest digits that identify it, so a number of up to 15 significant digits is what was
+    /// sent.  A longer one may have been rounded when it was parsed, and is rejected rather than returned with digits
+    /// that were never sent.  Returns `nil` for a number that isn't whole or can't be trusted.
+    private static func wholeNumber(fromDoubleText text: String) -> String? {
+        let parts = text.lowercased().split(separator: "e", maxSplits: 1)
+        guard let exponent = parts.count == 2 ? Int(parts[1]) : (parts.count == 1 ? 0 : nil) else { return nil }
+        let isNegative = parts[0].hasPrefix("-")
+        let mantissa = parts[0].drop { $0 == "-" || $0 == "+" }
+        let pieces = mantissa.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+        let fraction = pieces.count > 1 ? pieces[1] : ""
+        var digits = String((pieces[0] + fraction).drop { $0 == "0" })
+        var shift = exponent - fraction.count
+        while shift < 0, digits.hasSuffix("0") {
+            digits.removeLast()
+            shift += 1
+        }
+        guard digits.count <= 15, shift >= 0, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        if digits.isEmpty { return "0" }
+        return (isNegative ? "-" : "") + digits + String(repeating: "0", count: shift)
+    }
+
+    public func readBigDecimal(_ schema: Schema) throws -> BigDecimal {
+        try nullCheck()
+        guard case .number(let number) = value else { throw SerializerError("Expected number") }
+        let text = number.stringValue
+        guard let bigDecimal = try? BigDecimal(text) else { throw SerializerError("Number \(text) is not a decimal") }
+        return bigDecimal
     }
 
     public func readString(_ schema: Schema) throws -> String {
@@ -218,7 +245,11 @@ public final class Deserializer: ShapeDeserializer {
             }
             return ListDocument(value: documentList)
         case .number(let number):
-            return BigDecimalDocument(value: number.doubleValue)
+            // JSONSerialization may have rounded a number it can't hold exactly
+            guard let decimal = try? BigDecimal(number.stringValue) else {
+                throw SerializerError("Number \(number.stringValue) is not a decimal")
+            }
+            return BigDecimalDocument(value: decimal)
         case .bool(let bool):
             return BooleanDocument(value: bool)
         case .string(let string):
@@ -267,25 +298,8 @@ public final class Deserializer: ShapeDeserializer {
 
     // MARK: - Private methods
 
-    /// A JSON node holding the Unix epoch, encoded in the timestamp format that `member` is read with.
-    ///
-    /// Used to pre-fill a required timestamp member; the node must be of the type that
-    /// ``readTimestamp(_:)`` expects for that member's format, or the pre-fill itself will throw.
-    private static func epochNode(for member: Schema) -> JSONValue {
-        switch member.getTrait(TimestampFormatTrait.self)?.format ?? .epochSeconds {
-        case .dateTime: return epochDateTime
-        case .httpDate: return epochHTTPDate
-        case .epochSeconds: return .number(0)
-        }
-    }
-
-    private static let epochDateTime = JSONValue.string(
-        TimestampFormatter(format: .dateTime).string(from: Date(timeIntervalSince1970: 0))
-    )
-
-    private static let epochHTTPDate = JSONValue.string(
-        TimestampFormatter(format: .httpDate).string(from: Date(timeIntervalSince1970: 0))
-    )
+    /// Supplies zero/false/empty values for `@required` members that have no `@default`.
+    private static let defaultValueDeserializer = DefaultValueDeserializer()
 
     private func match(key: String, memberSchemas: [Schema]) throws -> Schema? {
         memberSchemas.first { memberSchema in

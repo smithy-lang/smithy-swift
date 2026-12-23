@@ -11,8 +11,6 @@ import class SmithyHTTPAPI.HTTPRequest
 import class SmithyHTTPAPI.HTTPResponse
 
 public struct URLPathMiddleware<OperationStackInput, OperationStackOutput> {
-    public let id: Swift.String = "\(String(describing: OperationStackInput.self))URLPathMiddleware"
-
     let urlPrefix: Swift.String?
     let urlPathProvider: URLPathProvider<OperationStackInput>
 

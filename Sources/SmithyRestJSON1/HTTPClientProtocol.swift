@@ -6,6 +6,7 @@
 //
 
 import protocol ClientRuntime.HTTPError
+import protocol ClientRuntime.ModeledError
 import protocol ClientRuntime.ServiceError
 import struct ClientRuntime.UnknownHTTPServiceError
 import struct Foundation.Data
@@ -17,8 +18,6 @@ import class Smithy.Schema
 @_spi(SchemaBasedSerde)
 import struct Smithy.ShapeID
 @_spi(SchemaBasedSerde)
-import class Smithy.StreamingTrait
-@_spi(SchemaBasedSerde)
 import struct SmithyEventStreams.EventStreamDeserializer
 @_spi(SchemaBasedSerde)
 import class SmithyEventStreams.EventStreamSerializer
@@ -27,9 +26,13 @@ import SmithyEventStreamsAuthAPI
 import class SmithyHTTPAPI.HTTPBindingsDeserializer
 @_spi(SchemaBasedSerde)
 import class SmithyHTTPAPI.HTTPBindingsSerializer
+@_spi(SchemaBasedSerde)
+import class SmithyHTTPAPI.HTTPOperationExtension
 import class SmithyHTTPAPI.HTTPRequest
 import class SmithyHTTPAPI.HTTPRequestBuilder
 import class SmithyHTTPAPI.HTTPResponse
+@_spi(SchemaBasedSerde)
+import struct SmithyJSON.JSONCodec
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.ClientProtocol
 @_spi(SchemaBasedSerde)
@@ -52,11 +55,17 @@ public struct HTTPClientProtocol: ClientProtocol {
     public typealias RequestType = HTTPRequest
     public typealias ResponseType = HTTPResponse
 
-    public var id = ShapeID("aws.protocols", "restJson1")
+    public var id: ShapeID { .init("aws.protocols", "restJson1") }
 
-    public var codec: any SmithySerialization.Codec { Codec() }
+    public var codec: (any SmithySerialization.Codec)? { jsonCodec }
+
+    // restJson1 uses the jsonName trait.
+    var jsonCodec: JSONCodec { JSONCodec(usesJSONNameTrait: true) }
 
     public init() {}
+
+    /// The body sent for a structure or document payload that is not set.
+    private static let emptyObject = Data("{}".utf8)
 
     public func serializeRequest<Input, Output>(
         operation: Operation<Input, Output>,
@@ -67,18 +76,18 @@ public struct HTTPClientProtocol: ClientProtocol {
 
         // Create a HTTP binding serializer & serialize the input to it
         let serializer = try HTTPBindingsSerializer(
-            codec: self.codec,
+            codec: jsonCodec,
             operation: operation
         )
         try input.serialize(serializer)
 
         // Populate the request with fields from the binding serializer
         requestBuilder.withMethod(serializer.method)
-        requestBuilder.withPath(serializer.uri)
+        requestBuilder.withPath(try serializer.uri)
         requestBuilder.withQueryItems(serializer.queryItems)
         requestBuilder.withHeaders(serializer.headers)
 
-        switch operation.requestStreamingType {
+        switch serializer.operationExtension.requestStreamingType {
         case .event:
             guard let messageEncoder = context.messageEncoder else {
                 throw SerializerError("Message encoder was not configured")
@@ -87,7 +96,7 @@ public struct HTTPClientProtocol: ClientProtocol {
                 throw SerializerError("Message signer was not configured")
             }
             let eventStreamSerializer = EventStreamSerializer(
-                codec: codec,
+                codec: jsonCodec,
                 contentType: "application/json",
                 messageEncoder: messageEncoder,
                 messageSigner: messageSigner
@@ -105,7 +114,16 @@ public struct HTTPClientProtocol: ClientProtocol {
                 requestBuilder.updateHeader(name: "Content-Type", value: mediaType)
             }
         case .none:
-            requestBuilder.withBody(try serializer.body)
+            // A structure or document bound to the payload is sent as an empty JSON object when it is not set.
+            // A union is not: when a union payload is not set, no payload is sent.
+            // See the RestJsonHttpWithEmptyStructurePayload & RestJsonHttpPayloadWithUnsetUnion protocol tests.
+            let payloadType = serializer.operationExtension.input.payloadType
+            if try serializer.data == nil, payloadType == .structure || payloadType == .document {
+                requestBuilder.withBody(.data(Self.emptyObject))
+                requestBuilder.updateHeader(name: "Content-Type", value: "application/json")
+            } else {
+                requestBuilder.withBody(try serializer.body)
+            }
         }
 
         // Set the path in the context
@@ -118,14 +136,15 @@ public struct HTTPClientProtocol: ClientProtocol {
         response: HTTPResponse
     ) async throws -> Output where Input: SerializableStruct, Output: DeserializableStruct {
         if response.statusCode.isSuccess {
-            if let streamingMember = operation.responseStreamingMember {
+            let operationExtension = try operation.schema.getOrCreateExtension(HTTPOperationExtension.self)
+            if let streamingMember = operationExtension.responseStreamingMember {
                 // Fill all output members other than the streaming members.
-                let deserializer = HTTPBindingsDeserializer(codec: codec, response: response, data: nil)
+                let deserializer = HTTPBindingsDeserializer(codec: jsonCodec, response: response, data: nil)
                 var output = try Output.deserialize(deserializer)
 
                 switch streamingMember.type {
                 case .union:
-                    let eventStreamDeserializer = EventStreamDeserializer(codec: codec, response: response)
+                    let eventStreamDeserializer = EventStreamDeserializer(codec: jsonCodec, response: response)
                     try output.deserializeMember(streamingMember, eventStreamDeserializer)
                 case .blob:
                     let dataStreamDeserializer = DataStreamDeserializer(response: response)
@@ -137,7 +156,7 @@ public struct HTTPClientProtocol: ClientProtocol {
             } else {
                 // If not a streaming response, read all the data into memory then deserialize
                 let data = try await response.body.readData()
-                let deserializer = HTTPBindingsDeserializer(codec: codec, response: response, data: data)
+                let deserializer = HTTPBindingsDeserializer(codec: jsonCodec, response: response, data: data)
                 return try Output.deserialize(deserializer)
             }
         } else {
@@ -149,10 +168,13 @@ public struct HTTPClientProtocol: ClientProtocol {
             // Attempt to parse the basic error fields (`__type`, `code`, and the message) from the body.
             // A body that is not valid JSON, i.e. one produced by an intermediary, yields no fields
             // instead of an error, so that the HTTP response is still surfaced to the caller.
-            let baseError = try? BaseError.deserialize(codec.makeDeserializer(data: responseBodyData))
+            let baseError = try? BaseError.deserialize(jsonCodec.makeDeserializer(data: responseBodyData))
 
             // The message may be in a header, i.e. when the response has no body, else it is in the body.
             let message = response.errorMessageHeader ?? baseError?.resolvedMessage
+
+            // restJson1 puts the request ID only in the response headers.
+            let requestID = response.requestIDFromHeaders
 
             // Get the error type, trying the `X-Amzn-Errortype` header first, then the body fields if no header
             let unsanitizedErrorType = response.headers.value(for: "X-Amzn-Errortype")
@@ -161,7 +183,9 @@ public struct HTTPClientProtocol: ClientProtocol {
 
             // If the error type could not be resolved, throw an unknown error
             guard let unsanitizedErrorType else {
-                throw UnknownHTTPServiceError(httpResponse: response, message: message, typeName: nil)
+                throw UnknownHTTPServiceError(
+                    httpResponse: response, message: message, typeName: nil, requestID: requestID
+                )
             }
 
             // Strip the namespace & other metadata from the error type.  See:
@@ -172,17 +196,23 @@ public struct HTTPClientProtocol: ClientProtocol {
             guard let registryEntry = operation.errorTypeRegistry.find(matcher: { $0.schema.id.name == errorType })
             else {
                 // Error type did not resolve to a modeled error, throw an unknown error instead
-                throw UnknownHTTPServiceError(httpResponse: response, message: message, typeName: errorType)
+                throw UnknownHTTPServiceError(
+                    httpResponse: response, message: message, typeName: errorType, requestID: requestID
+                )
             }
 
             // Error type was resolved.  Deserialize the modeled error from the response body
-            let errorDeserializer = HTTPBindingsDeserializer(codec: codec, response: response, data: responseBodyData)
+            let errorDeserializer = HTTPBindingsDeserializer(
+                codec: jsonCodec,
+                response: response,
+                data: responseBodyData
+            )
             let error = try registryEntry.swiftType.deserialize(errorDeserializer)
 
             // Cast the error so that we can fill its fields
-            guard var modeledError = error as? ServiceError & HTTPError & Error else {
+            guard var modeledError = error as? ModeledError & ServiceError & HTTPError & Error else {
                 throw ClientError.invalidValue(
-                    "Modeled error does not conform to ServiceError & HTTPError & Error.  " +
+                    "Modeled error does not conform to ModeledError & ServiceError & HTTPError & Error.  " +
                     "This should never happen, please file a bug on aws-sdk-swift."
                 )
             }
@@ -193,6 +223,7 @@ public struct HTTPClientProtocol: ClientProtocol {
                 modeledError.message = message
             }
             modeledError.httpResponse = response
+            modeledError.requestID = requestID
 
             // Throw the error to the caller
             throw modeledError
@@ -213,29 +244,5 @@ extension HTTPResponse {
         self.headers.value(for: "x-amzn-error-message")
             ?? self.headers.value(for: ":error-message")
             ?? self.headers.value(for: "x-amzn-ErrorMessage")
-    }
-}
-
-private extension Operation {
-
-    enum StreamingType {
-        case event
-        case data
-    }
-
-    var requestStreamingType: StreamingType? {
-        let streamingMemberType = inputSchema.members.first { $0.hasTrait(StreamingTrait.self) }?.type
-        switch streamingMemberType {
-        case .union:
-            return .event
-        case .blob:
-            return .data
-        default:
-            return nil
-        }
-    }
-
-    var responseStreamingMember: Schema? {
-        outputSchema.members.first { $0.hasTrait(StreamingTrait.self) }
     }
 }

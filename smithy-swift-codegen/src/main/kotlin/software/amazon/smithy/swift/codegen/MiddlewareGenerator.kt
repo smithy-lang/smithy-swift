@@ -5,14 +5,10 @@
 
 package software.amazon.smithy.swift.codegen
 
-import software.amazon.smithy.swift.codegen.swiftmodules.SwiftTypes
-
 /*
 Generates a swift middleware struct like the following:
 
 public struct {name}Middleware {
-
-    public let id: String = {name}
 
     {members}
 
@@ -26,8 +22,6 @@ class MiddlewareGenerator(
 ) {
     fun generate() {
         writer.openBlock("public struct \$L {", "}", middleware.typeName) {
-            writer.write("public let id: \$N = \$S", SwiftTypes.String, middleware.id)
-            writer.write("")
             middleware.properties.forEach {
                 val memberName = it.key
                 val memberType = it.value

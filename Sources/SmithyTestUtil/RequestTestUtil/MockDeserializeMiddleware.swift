@@ -12,11 +12,9 @@ import ClientRuntime
 
 @_spi(SmithyReadWrite)
 public struct MockDeserializeMiddleware<OperationStackOutput> {
-    public var id: String
     let responseClosure: WireResponseOutputClosure<HTTPResponse, OperationStackOutput>
 
-    public init(id: String, responseClosure: @escaping WireResponseOutputClosure<HTTPResponse, OperationStackOutput>) {
-        self.id = id
+    public init(responseClosure: @escaping WireResponseOutputClosure<HTTPResponse, OperationStackOutput>) {
         self.responseClosure = responseClosure
     }
 }

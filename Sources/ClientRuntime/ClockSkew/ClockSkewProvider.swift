@@ -20,5 +20,13 @@ import protocol Smithy.ResponseMessage
 ///   indicates clock skew is or might be the cause of the failed request.
 ///   - previous: The previously measured clock skew value, or `nil` if none was recorded.
 /// - Returns: The calculated clock skew `TimeInterval`, or `nil` if no clock skew adjustment is to be applied.
+///
+/// When a provider is set on an `OrchestratorBuilder`, the orchestrator uses the legacy behavior: after a failed attempt it stores
+/// the provider's result per host, signs later requests to that host with it, and retries if the result differs from the
+/// previous value. The provider also replaces the client's built-in clock skew correction.
+@available(
+    *, deprecated,
+    message: "Clock skew correction is built into the client. Setting a provider uses the legacy behavior."
+)
 public typealias ClockSkewProvider<Request: RequestMessage, Response: ResponseMessage> =
     @Sendable (_ request: Request, _ response: Response, _ error: Error, _ previous: TimeInterval?) -> TimeInterval?

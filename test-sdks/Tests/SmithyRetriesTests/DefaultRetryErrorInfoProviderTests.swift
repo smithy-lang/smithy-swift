@@ -42,6 +42,32 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
         )
     }
 
+    func test_returnsThrottlingWhenErrorIsABare429() {
+
+        struct TooManyRequestsHTTPError: Error, HTTPError {
+            var httpResponse = HTTPResponse(headers: Headers(), statusCode: .tooManyRequests)
+        }
+
+        XCTAssertEqual(
+            DefaultRetryErrorInfoProvider.errorInfo(for: TooManyRequestsHTTPError()),
+            .init(errorType: .throttling, retryAfterHint: nil, isTimeout: false)
+        )
+    }
+
+    func test_returnsNilWhenErrorIsANonRetryableModeledErrorWith429() {
+
+        struct ModeledNonRetryable429Error: Error, ModeledError, HTTPError {
+            static var typeName: String { "ModeledNonRetryable429Error" }
+            static var fault: ClientRuntime.ErrorFault { .client }
+            static var isRetryable: Bool { false }
+            static var isThrottling: Bool { false }
+            var requestID: String?
+            var httpResponse = HTTPResponse(headers: Headers(), statusCode: .tooManyRequests)
+        }
+
+        XCTAssertNil(DefaultRetryErrorInfoProvider.errorInfo(for: ModeledNonRetryable429Error()))
+    }
+
     // MARK: - Modeled errors
 
     func test_returnsErrorInfoWhenErrorIsModeledRetryableAndFaultIsServer() {
@@ -51,6 +77,7 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
             static var fault: ClientRuntime.ErrorFault { .server }
             static var isRetryable: Bool { true }
             static var isThrottling: Bool { false }
+            var requestID: String?
         }
 
         let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: ModeledRetryableServerError())
@@ -64,6 +91,7 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
             static var fault: ClientRuntime.ErrorFault { .client }
             static var isRetryable: Bool { true }
             static var isThrottling: Bool { false }
+            var requestID: String?
         }
 
         let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: ModeledRetryableClientError())
@@ -77,6 +105,7 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
             static var fault: ClientRuntime.ErrorFault { .server }
             static var isRetryable: Bool { true }
             static var isThrottling: Bool { true }
+            var requestID: String?
         }
 
         let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: ModeledThrottlingServerError())
@@ -90,6 +119,7 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
             static var fault: ClientRuntime.ErrorFault { .server }
             static var isRetryable: Bool { true }
             static var isThrottling: Bool { true }
+            var requestID: String?
         }
 
         let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: ModeledThrottlingClientError())
@@ -103,6 +133,7 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
             static var fault: ClientRuntime.ErrorFault { .server }
             static var isRetryable: Bool { false }
             static var isThrottling: Bool { false }
+            var requestID: String?
         }
 
         let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: ModeledServerError())
@@ -116,6 +147,7 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
             static var fault: ClientRuntime.ErrorFault { .client }
             static var isRetryable: Bool { false }
             static var isThrottling: Bool { false }
+            var requestID: String?
         }
 
         let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: ModeledClientError())
@@ -134,5 +166,22 @@ final class DefaultRetryErrorInfoProviderTests: XCTestCase {
         let timedOut = NSError(domain: NSURLErrorDomain, code: -1001)
         let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: timedOut)
         XCTAssertEqual(errorInfo, .init(errorType: .transient, retryAfterHint: nil, isTimeout: true))
+    }
+
+    func test_errorInfo_returnsRetryAfterCannotFindHost() {
+        let cannotFindHost = NSError(domain: NSURLErrorDomain, code: -1003)
+        let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: cannotFindHost)
+        XCTAssertEqual(errorInfo, .init(errorType: .transient, retryAfterHint: nil, isTimeout: false))
+    }
+
+    func test_errorInfo_returnsRetryAfterCannotConnectToHost() {
+        let cannotConnectToHost = NSError(domain: NSURLErrorDomain, code: -1004)
+        let errorInfo = DefaultRetryErrorInfoProvider.errorInfo(for: cannotConnectToHost)
+        XCTAssertEqual(errorInfo, .init(errorType: .transient, retryAfterHint: nil, isTimeout: false))
+    }
+
+    func test_errorInfo_returnsNilForNonRetryableURLError() {
+        let badURL = NSError(domain: NSURLErrorDomain, code: -1000)
+        XCTAssertNil(DefaultRetryErrorInfoProvider.errorInfo(for: badURL))
     }
 }

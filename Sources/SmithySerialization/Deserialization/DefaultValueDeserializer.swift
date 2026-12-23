@@ -7,6 +7,8 @@
 
 import struct Foundation.Data
 import struct Foundation.Date
+import struct Smithy.BigDecimal
+import struct Smithy.BigInteger
 import enum Smithy.ByteStream
 @_spi(SchemaBasedSerde)
 import class Smithy.Schema
@@ -19,7 +21,7 @@ import struct Smithy.StringMapDocument
 ///
 /// Not all of these methods may actually be utilized.
 @_spi(SchemaBasedSerde)
-public class DefaultValueDeserializer: ShapeDeserializer {
+public final class DefaultValueDeserializer: ShapeDeserializer, Sendable {
 
     public init() {}
 
@@ -67,12 +69,12 @@ public class DefaultValueDeserializer: ShapeDeserializer {
         0.0
     }
 
-    public func readBigInteger(_ schema: Schema) throws -> Int64 {
-        0
+    public func readBigInteger(_ schema: Schema) throws -> BigInteger {
+        try BigInteger("0")
     }
 
-    public func readBigDecimal(_ schema: Schema) throws -> Double {
-        0.0
+    public func readBigDecimal(_ schema: Schema) throws -> BigDecimal {
+        try BigDecimal("0")
     }
 
     public func readString(_ schema: Schema) throws -> String {

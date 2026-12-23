@@ -12,8 +12,6 @@ import class SmithyHTTPAPI.HTTPResponse
 
 public struct LoggerMiddleware<OperationStackInput, OperationStackOutput> {
 
-    public let id: String = "Logger"
-
     let clientLogMode: ClientLogMode
 
     public init(clientLogMode: ClientLogMode) {

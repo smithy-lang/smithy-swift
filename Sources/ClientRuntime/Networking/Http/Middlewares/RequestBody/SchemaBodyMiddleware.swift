@@ -20,7 +20,6 @@ import protocol SmithySerialization.SerializableStruct
 
 @_spi(SchemaBasedSerde)
 public struct SchemaBodyMiddleware<Input: SerializableStruct, Output: DeserializableStruct, CP: ClientProtocol> {
-    public let id: Swift.String = "BodyMiddleware"
     let operation: Operation<Input, Output>
     let clientProtocol: CP
 

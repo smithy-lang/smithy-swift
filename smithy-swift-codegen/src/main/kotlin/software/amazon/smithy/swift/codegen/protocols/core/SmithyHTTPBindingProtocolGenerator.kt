@@ -6,8 +6,6 @@ package software.amazon.smithy.swift.codegen.protocols.core
 
 import software.amazon.smithy.codegen.core.Symbol
 import software.amazon.smithy.model.shapes.OperationShape
-import software.amazon.smithy.rulesengine.language.EndpointRuleSet
-import software.amazon.smithy.rulesengine.traits.EndpointRuleSetTrait
 import software.amazon.smithy.rulesengine.traits.EndpointTestsTrait
 import software.amazon.smithy.swift.codegen.EndpointTestGenerator
 import software.amazon.smithy.swift.codegen.integration.HTTPBindingProtocolGenerator
@@ -19,16 +17,17 @@ import software.amazon.smithy.swift.codegen.integration.HttpProtocolUnitTestResp
 import software.amazon.smithy.swift.codegen.integration.ProtocolGenerator
 import software.amazon.smithy.swift.codegen.integration.SmithyHttpProtocolClientGeneratorFactory
 import software.amazon.smithy.swift.codegen.integration.middlewares.OperationEndpointResolverMiddleware
+import software.amazon.smithy.swift.codegen.integration.useTestSuiteWriter
 import software.amazon.smithy.swift.codegen.middleware.MiddlewareRenderable
+import software.amazon.smithy.swift.codegen.model.endpointParameters
 import software.amazon.smithy.swift.codegen.model.getTrait
-import software.amazon.smithy.swift.codegen.utils.SDKFileUtils
 
 abstract class SmithyHTTPBindingProtocolGenerator(
     customizations: HTTPProtocolCustomizable,
     private val operationEndpointResolverMiddlewareFactory: ((ProtocolGenerator.GenerationContext, Symbol) -> MiddlewareRenderable)? = null,
     private val userAgentMiddlewareFactory: ((ProtocolGenerator.GenerationContext) -> MiddlewareRenderable)? = null,
     serviceErrorProtocolSymbolOverride: Symbol? = null,
-    clockSkewProviderSymbolOverride: Symbol? = null,
+    clockSkewErrorClassifierSymbolOverride: Symbol? = null,
     retryErrorInfoProviderSymbolOverride: Symbol? = null,
 ) : HTTPBindingProtocolGenerator(customizations) {
     override val httpProtocolClientGeneratorFactory = SmithyHttpProtocolClientGeneratorFactory()
@@ -37,8 +36,8 @@ abstract class SmithyHTTPBindingProtocolGenerator(
         serviceErrorProtocolSymbolOverride?.let { serviceErrorProtocolSymbol = it }
     }
 
-    override val clockSkewProviderSymbol: Symbol =
-        clockSkewProviderSymbolOverride ?: ProtocolGenerator.DefaultClockSkewProviderSymbol
+    override val clockSkewErrorClassifierSymbol: Symbol =
+        clockSkewErrorClassifierSymbolOverride ?: ProtocolGenerator.DefaultClockSkewErrorClassifierSymbol
 
     override val retryErrorInfoProviderSymbol: Symbol =
         retryErrorInfoProviderSymbolOverride ?: ProtocolGenerator.DefaultRetryErrorInfoProviderSymbol
@@ -64,8 +63,6 @@ abstract class SmithyHTTPBindingProtocolGenerator(
         ).generateProtocolTests() + renderEndpointsTests(ctx)
 
     fun renderEndpointsTests(ctx: ProtocolGenerator.GenerationContext): Int {
-        val ruleSetNode = ctx.service.getTrait<EndpointRuleSetTrait>()?.ruleSet
-        val ruleSet = if (ruleSetNode != null) EndpointRuleSet.fromNode(ruleSetNode) else null
         var testCount = 0
 
         ctx.service.getTrait<EndpointTestsTrait>()?.let { testsTrait ->
@@ -73,9 +70,8 @@ abstract class SmithyHTTPBindingProtocolGenerator(
                 return 0
             }
 
-            val filename = SDKFileUtils(ctx.settings).testsDirFilePath("EndpointResolverTest")
-            ctx.delegator.useFileWriter(filename) { swiftWriter ->
-                testCount = +EndpointTestGenerator(testsTrait, ruleSet, ctx).render(swiftWriter)
+            ctx.useTestSuiteWriter("EndpointResolverTest") { swiftWriter ->
+                testCount = EndpointTestGenerator(testsTrait, ctx.service.endpointParameters(), ctx).render(swiftWriter)
             }
         }
 

@@ -7,6 +7,8 @@
 
 import struct Foundation.Data
 import struct Foundation.Date
+import struct Smithy.BigDecimal
+import struct Smithy.BigInteger
 @_spi(SchemaBasedSerde)
 import class Smithy.HTTPPrefixHeadersTrait
 @_spi(SchemaBasedSerde)
@@ -53,10 +55,9 @@ public final class HTTPPrefixHeadersDeserializer: ShapeDeserializer {
 
     public func readMap<V>(_ schema: Schema, _ consumer: ReadValueConsumer<V>) throws -> [String: V] {
         guard let prefix = schema.getTrait(HTTPPrefixHeadersTrait.self)?.prefix else { return [:] }
-        let lowercasedPrefix = prefix.lowercased()
         defer { self.value = nil }
         var map = [String: V]()
-        for header in headers.headers where header.name.lowercased().hasPrefix(lowercasedPrefix) {
+        for header in headers.headers where header.name.hasCaseInsensitivePrefix(prefix) {
             // The key is the remainder of the header name after the prefix, in the case it was
             // received; the case of a header name is not guaranteed to be preserved in transit.
             let key = String(header.name.dropFirst(prefix.count))
@@ -109,11 +110,11 @@ public final class HTTPPrefixHeadersDeserializer: ShapeDeserializer {
         throw notBound("A double")
     }
 
-    public func readBigInteger(_ schema: Schema) throws -> Int64 {
+    public func readBigInteger(_ schema: Schema) throws -> BigInteger {
         throw notBound("A big integer")
     }
 
-    public func readBigDecimal(_ schema: Schema) throws -> Double {
+    public func readBigDecimal(_ schema: Schema) throws -> BigDecimal {
         throw notBound("A big decimal")
     }
 
