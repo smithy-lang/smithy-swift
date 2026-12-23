@@ -6,6 +6,7 @@
 //
 
 import XCTest
+import protocol ClientRuntime.ModeledError
 import struct ClientRuntime.UnknownHTTPServiceError
 @_spi(SchemaBasedSerde)
 import RestJSON1ResponseTestSDK
@@ -404,5 +405,46 @@ final class HTTPClientProtocolErrorTests: XCTestCase, RestJSON1TestBase {
         let error = await thrownError(response(status: .internalServerError), as: UnknownHTTPServiceError.self)
 
         XCTAssertNil(error?.message)
+    }
+
+    // MARK: - Request ID
+
+    // restJson1 error responses carry the request ID only in the response headers.
+    func test_requestID_isSetOnModeledErrorFromHeader() async {
+        let error = await thrownError(
+            response(status: .badRequest, headers: ["X-Amzn-Errortype": "SimpleError", "x-amzn-RequestId": "abc"]),
+            as: SimpleError.self
+        )
+
+        XCTAssertEqual(error?.requestID, "abc")
+        XCTAssertEqual((error as (any ModeledError)?)?.requestID, "abc")
+    }
+
+    func test_requestID_isSetOnModeledErrorFromAmzRequestIDHeader() async {
+        let error = await thrownError(
+            response(status: .badRequest, headers: ["X-Amzn-Errortype": "SimpleError", "x-amz-request-id": "abc"]),
+            as: SimpleError.self
+        )
+
+        XCTAssertEqual(error?.requestID, "abc")
+    }
+
+    func test_requestID_isSetOnUnknownErrorFromHeader() async {
+        let error = await thrownError(
+            response(status: .badRequest, headers: ["X-Amzn-Errortype": "NotModeledError", "x-amzn-RequestId": "abc"]),
+            as: UnknownHTTPServiceError.self
+        )
+
+        XCTAssertEqual(error?.requestID, "abc")
+    }
+
+    func test_requestID_isNilOnModeledErrorWithoutHeader() async {
+        let error = await thrownError(
+            response(status: .badRequest, headers: ["X-Amzn-Errortype": "SimpleError"]),
+            as: SimpleError.self
+        )
+
+        XCTAssertNotNil(error)
+        XCTAssertNil(error?.requestID)
     }
 }
