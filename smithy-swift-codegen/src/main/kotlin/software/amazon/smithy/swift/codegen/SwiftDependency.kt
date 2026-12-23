@@ -14,7 +14,19 @@ class SwiftDependency(
     private val location: String,
     private val localPath: String,
     override var packageName: String,
+    private val distributionMethod: DistributionMethod = DistributionMethod.GIT,
 ) : Dependency {
+    /**
+     * How the dependency's package is distributed.
+     *
+     * For [GIT], `location` is the package's Git URL.  For [SPR], `location` is the package's
+     * Swift Package Registry scope, and the package is identified as `<scope>.<packageName>`.
+     */
+    enum class DistributionMethod {
+        SPR,
+        GIT,
+    }
+
     companion object {
         val NONE =
             SwiftDependency(
@@ -82,14 +94,19 @@ class SwiftDependency(
 
     override fun getDependencies(): List<SymbolDependency> = listOf(toSymbolDependency())
 
-    private fun toSymbolDependency(): SymbolDependency =
-        SymbolDependency
-            .builder()
-            .putProperty("target", target)
-            .putProperty("branch", branch)
-            .putProperty("localPath", localPath)
-            .putProperty("url", location)
-            .packageName(packageName)
-            .version(version)
-            .build()
+    private fun toSymbolDependency(): SymbolDependency {
+        val builder =
+            SymbolDependency
+                .builder()
+                .putProperty("target", target)
+                .putProperty("branch", branch)
+                .putProperty("localPath", localPath)
+                .packageName(packageName)
+                .version(version)
+        when (distributionMethod) {
+            DistributionMethod.GIT -> builder.putProperty("url", location)
+            DistributionMethod.SPR -> builder.putProperty("scope", location)
+        }
+        return builder.build()
+    }
 }

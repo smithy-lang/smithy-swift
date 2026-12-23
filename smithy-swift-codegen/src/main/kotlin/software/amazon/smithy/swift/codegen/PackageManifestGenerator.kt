@@ -34,11 +34,11 @@ class PackageManifestGenerator(
                 }
 
                 val externalDependencies =
-                    dependencies.filter { it.getProperty("url", String::class.java).isPresent }
+                    dependencies.filter { it.getProperty("url", String::class.java).isPresent || it.registryID != null }
 
                 val dependenciesByURL =
                     externalDependencies
-                        .distinctBy { it.expectProperty("url", String::class.java) }
+                        .distinctBy { it.registryID ?: it.expectProperty("url", String::class.java) }
                         .sortedBy { it.targetName }
 
                 writer.openBlock("dependencies: [", "],") {
@@ -82,7 +82,11 @@ class PackageManifestGenerator(
         writer: SwiftWriter,
         dependency: SymbolDependency,
     ) {
-        if (ctx.settings.localDevelopment) {
+        val registryID = dependency.registryID
+        if (registryID != null) {
+            // Package is distributed via Swift Package Registry
+            writer.write(".package(id: \$S, exact: \$S),", registryID, dependency.version)
+        } else if (ctx.settings.localDevelopment) {
             // Use local smithy-swift for local development
             writer.write(".package(path: \$S),", "../../../../../../../../smithy-swift")
         } else {
@@ -98,10 +102,17 @@ class PackageManifestGenerator(
     ) {
         writer.openBlock(".product(", "),") {
             writer.write("name: \$S,", dependency.targetName)
-            writer.write("package: \$S", dependency.packageName)
+            writer.write("package: \$S", dependency.registryID ?: dependency.packageName)
         }
     }
 }
 
 val SymbolDependency.targetName: String
     get() = expectProperty("target", String::class.java)
+
+/**
+ * The Swift Package Registry identifier (`<scope>.<packageName>`) for a dependency that is
+ * distributed via registry, or `null` if the dependency is not distributed via registry.
+ */
+val SymbolDependency.registryID: String?
+    get() = getProperty("scope", String::class.java).orElse(null)?.let { "$it.$packageName" }

@@ -101,9 +101,46 @@ class PackageManifestGeneratorTests {
         packageManifest.shouldContain(expected)
     }
 
+    @Test
+    fun `it renders registry dependencies by package ID`() {
+        val registryDependency =
+            SwiftDependency(
+                "AWSClientRuntime",
+                "main",
+                "1.2.3",
+                "aws-sdk-swift",
+                "",
+                "AWSClientRuntime",
+                SwiftDependency.DistributionMethod.SPR,
+            )
+        val context =
+            setupTests(
+                "simple-service-with-operation-and-dependency.smithy",
+                "smithy.example#Example",
+                listOf(registryDependency),
+            )
+        val packageManifest = context.manifest.getFileString("MockSDK/Package.swift").get()
+        assertNotNull(packageManifest)
+        val expectedDependencies = """
+    dependencies: [
+        .package(id: "aws-sdk-swift.AWSClientRuntime", exact: "1.2.3"),
+        .package(url: "https://github.com/smithy-lang/smithy-swift", exact: "0.0.1"),
+    ],
+"""
+        packageManifest.shouldContain(expectedDependencies)
+        val expectedProduct = """
+                .product(
+                    name: "AWSClientRuntime",
+                    package: "aws-sdk-swift.AWSClientRuntime"
+                ),
+"""
+        packageManifest.shouldContain(expectedProduct)
+    }
+
     private fun setupTests(
         smithyFile: String,
         serviceShapeId: String,
+        additionalDependencies: List<SwiftDependency> = emptyList(),
     ): TestContext {
         val testContext =
             TestContext.initContextFrom(smithyFile, serviceShapeId, MockHTTPAWSJson11ProtocolGenerator()) { model ->
@@ -112,6 +149,7 @@ class PackageManifestGeneratorTests {
         testContext.generationCtx.delegator.useFileWriter("xyz.swift") { writer ->
             writer.addDependency(SwiftDependency.CLIENT_RUNTIME)
             writer.addDependency(SwiftDependency.SMITHY_TEST_UTIL)
+            additionalDependencies.forEach { writer.addDependency(it) }
         }
         PackageManifestGenerator(testContext.context).writePackageManifest(testContext.generationCtx.delegator.dependencies)
         testContext.generationCtx.delegator.flushWriters()
