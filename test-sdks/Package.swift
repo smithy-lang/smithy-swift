@@ -276,7 +276,10 @@ let package = Package(
                 .product(name: "ClientRuntime", package: "smithy-swift"),
                 .product(name: "Smithy", package: "smithy-swift"),
                 .product(name: "SmithyHTTPAPI", package: "smithy-swift"),
+                .product(name: "SmithyStreams", package: "smithy-swift"),
+                .product(name: "SmithySerialization", package: "smithy-swift"),
                 testSDKProduct("RestXMLProtocol"),
+                testSDKProduct("HTTPPayload"),
             ]
         ),
         .testTarget(
