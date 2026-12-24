@@ -5,15 +5,19 @@ package software.amazon.smithy.swift.codegen.manifestanddocs
  * SPDX-License-Identifier: Apache-2.0.
  */
 
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
+import software.amazon.smithy.model.node.Node
 import software.amazon.smithy.swift.codegen.PackageManifestGenerator
 import software.amazon.smithy.swift.codegen.SwiftDependency
+import software.amazon.smithy.swift.codegen.SwiftSettings
 import software.amazon.smithy.swift.codegen.TestContext
-import software.amazon.smithy.swift.codegen.defaultSettings
+import software.amazon.smithy.swift.codegen.getSettingsNode
 import software.amazon.smithy.swift.codegen.protocolgeneratormocks.MockHTTPAWSJson11ProtocolGenerator
+import java.io.File
 import kotlin.io.path.Path
 
 class PackageManifestGeneratorTests {
@@ -59,7 +63,7 @@ class PackageManifestGeneratorTests {
         assertNotNull(packageManifest)
         val expected = """
     dependencies: [
-        .package(url: "https://github.com/smithy-lang/smithy-swift", exact: "0.0.1"),
+        .package(url: "https://github.com/smithy-lang/smithy-swift", exact: "${SwiftDependency.SMITHY_SWIFT_VERSION}"),
     ],
 """
         packageManifest.shouldContain(expected)
@@ -102,6 +106,12 @@ class PackageManifestGeneratorTests {
     }
 
     @Test
+    fun `it uses the smithy-swift version from Package version`() {
+        val packageVersion = File("../Package.version").readText().trim()
+        SwiftDependency.SMITHY_SWIFT_VERSION.shouldBe(packageVersion)
+    }
+
+    @Test
     fun `it renders registry dependencies by package ID`() {
         val registryDependency =
             SwiftDependency(
@@ -124,7 +134,7 @@ class PackageManifestGeneratorTests {
         val expectedDependencies = """
     dependencies: [
         .package(id: "aws-sdk-swift.AWSClientRuntime", exact: "1.2.3"),
-        .package(url: "https://github.com/smithy-lang/smithy-swift", exact: "0.0.1"),
+        .package(url: "https://github.com/smithy-lang/smithy-swift", exact: "${SwiftDependency.SMITHY_SWIFT_VERSION}"),
     ],
 """
         packageManifest.shouldContain(expectedDependencies)
@@ -137,14 +147,52 @@ class PackageManifestGeneratorTests {
         packageManifest.shouldContain(expectedProduct)
     }
 
+    @Test
+    fun `it uses versions from the dependencyVersions setting`() {
+        val registryDependency =
+            SwiftDependency(
+                "AWSClientRuntime",
+                "main",
+                "1.2.3",
+                "aws-sdk-swift",
+                "",
+                "AWSClientRuntime",
+                SwiftDependency.DistributionMethod.SPR,
+            )
+        val context =
+            setupTests(
+                "simple-service-with-operation-and-dependency.smithy",
+                "smithy.example#Example",
+                listOf(registryDependency),
+                mapOf(
+                    "aws-sdk-swift" to "4.5.6",
+                    "https://github.com/smithy-lang/smithy-swift" to "7.8.9",
+                ),
+            )
+        val packageManifest = context.manifest.getFileString("MockSDK/Package.swift").get()
+        assertNotNull(packageManifest)
+        val expected = """
+    dependencies: [
+        .package(id: "aws-sdk-swift.AWSClientRuntime", exact: "4.5.6"),
+        .package(url: "https://github.com/smithy-lang/smithy-swift", exact: "7.8.9"),
+    ],
+"""
+        packageManifest.shouldContain(expected)
+    }
+
     private fun setupTests(
         smithyFile: String,
         serviceShapeId: String,
         additionalDependencies: List<SwiftDependency> = emptyList(),
+        dependencyVersions: Map<String, String> = emptyMap(),
     ): TestContext {
         val testContext =
             TestContext.initContextFrom(smithyFile, serviceShapeId, MockHTTPAWSJson11ProtocolGenerator()) { model ->
-                model.defaultSettings(serviceShapeId, "MockSDK", "2019-12-16", "MockSDKID")
+                val versionsNode = Node.objectNode(dependencyVersions.map { (key, value) -> Node.from(key) to Node.from(value) }.toMap())
+                val settingsNode =
+                    getSettingsNode(serviceShapeId, "MockSDK", "2019-12-16", "MockSDKID")
+                        .withMember(SwiftSettings.DEPENDENCY_VERSIONS, versionsNode)
+                SwiftSettings.from(model, settingsNode)
             }
         testContext.generationCtx.delegator.useFileWriter("xyz.swift") { writer ->
             writer.addDependency(SwiftDependency.CLIENT_RUNTIME)

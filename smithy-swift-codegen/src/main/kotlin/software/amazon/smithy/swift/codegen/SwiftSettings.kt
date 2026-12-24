@@ -59,6 +59,7 @@ class SwiftSettings(
     val modelPath: String?,
     val localDevelopment: Boolean,
     val forceSchemaBased: Boolean,
+    val dependencyVersions: Map<String, String> = emptyMap(),
 ) {
     companion object {
         const val SERVICE = "service"
@@ -80,6 +81,11 @@ class SwiftSettings(
         const val MODEL_PATH = "modelPath"
         const val LOCAL_DEVELOPMENT = "localDevelopment"
         const val FORCE_SCHEMA_BASED = "forceSchemaBased"
+
+        // Optional object that maps a dependency's location to the version the generated package
+        // manifest should require.  The location is the registry scope for a dependency distributed
+        // via Swift Package Registry, or the Git URL otherwise.  Overrides the dependency's own version.
+        const val DEPENDENCY_VERSIONS = "dependencyVersions"
 
         private val LOGGER: Logger = Logger.getLogger(SwiftSettings::class.java.name)
 
@@ -114,6 +120,7 @@ class SwiftSettings(
                     MODEL_PATH,
                     LOCAL_DEVELOPMENT,
                     FORCE_SCHEMA_BASED,
+                    DEPENDENCY_VERSIONS,
                 ),
             )
 
@@ -144,6 +151,11 @@ class SwiftSettings(
             val modelPath = config.getStringMember(MODEL_PATH).getOrNull()?.toString()
             val localDevelopment = config.getBooleanMemberOrDefault(LOCAL_DEVELOPMENT)
             val forceSchemaBased = config.getBooleanMemberOrDefault(FORCE_SCHEMA_BASED)
+            val dependencyVersions =
+                config
+                    .getObjectMember(DEPENDENCY_VERSIONS)
+                    .map { node -> node.stringMap.mapValues { it.value.expectStringNode().value } }
+                    .orElse(emptyMap())
 
             return SwiftSettings(
                 serviceId,
@@ -163,6 +175,7 @@ class SwiftSettings(
                 modelPath,
                 localDevelopment,
                 forceSchemaBased,
+                dependencyVersions,
             )
         }
 

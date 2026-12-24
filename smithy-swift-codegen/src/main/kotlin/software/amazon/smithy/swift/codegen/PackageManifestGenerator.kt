@@ -85,15 +85,26 @@ class PackageManifestGenerator(
         val registryID = dependency.registryID
         if (registryID != null) {
             // Package is distributed via Swift Package Registry
-            writer.write(".package(id: \$S, exact: \$S),", registryID, dependency.version)
+            writer.write(".package(id: \$S, exact: \$S),", registryID, resolvedVersion(dependency))
         } else if (ctx.settings.localDevelopment) {
             // Use local smithy-swift for local development
             writer.write(".package(path: \$S),", "../../../../../../../../smithy-swift")
         } else {
             // For other generated clients, use stable, published smithy-swift
             val url = dependency.expectProperty("url", String::class.java)
-            writer.write(".package(url: \$S, exact: \$S),", url, dependency.version)
+            writer.write(".package(url: \$S, exact: \$S),", url, resolvedVersion(dependency))
         }
+    }
+
+    /**
+     * The version to require for a dependency: the version in the `dependencyVersions` setting for the
+     * dependency's location (registry scope or Git URL) if there is one, else the dependency's own version.
+     */
+    private fun resolvedVersion(dependency: SymbolDependency): String {
+        val location =
+            dependency.getProperty("scope", String::class.java).orElse(null)
+                ?: dependency.getProperty("url", String::class.java).orElse(null)
+        return location?.let { ctx.settings.dependencyVersions[it] } ?: dependency.version
     }
 
     private fun writeTargetDependency(

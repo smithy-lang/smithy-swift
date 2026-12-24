@@ -67,6 +67,14 @@ tasks.test {
     }
 }
 
+// Bundle smithy-swift's current version so generated code can depend on the matching smithy-swift release.
+// Read at runtime by SwiftDependency.SMITHY_SWIFT_VERSION.
+tasks.processResources {
+    from("${project.rootDir}/Package.version") {
+        into("software/amazon/smithy/swift/codegen")
+    }
+}
+
 // Reusable license copySpec
 val licenseSpec = copySpec {
     from("${project.rootDir}/LICENSE")

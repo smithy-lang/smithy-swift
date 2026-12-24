@@ -5,6 +5,7 @@
 
 package software.amazon.smithy.swift.codegen
 
+import software.amazon.smithy.codegen.core.CodegenException
 import software.amazon.smithy.codegen.core.SymbolDependency
 
 class SwiftDependency(
@@ -28,6 +29,21 @@ class SwiftDependency(
     }
 
     companion object {
+        private const val SMITHY_SWIFT_VERSION_RESOURCE = "Package.version"
+
+        /**
+         * The current version of smithy-swift, from smithy-swift's `Package.version` file.
+         *
+         * The file is bundled into this package's resources at build time.
+         */
+        val SMITHY_SWIFT_VERSION: String =
+            SwiftDependency::class.java
+                .getResource(SMITHY_SWIFT_VERSION_RESOURCE)
+                ?.readText()
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: throw CodegenException("Missing or empty bundled resource $SMITHY_SWIFT_VERSION_RESOURCE")
+
         val NONE =
             SwiftDependency(
                 "",
@@ -85,7 +101,7 @@ class SwiftDependency(
             SwiftDependency(
                 name,
                 "main",
-                "0.0.1",
+                SMITHY_SWIFT_VERSION,
                 "https://github.com/smithy-lang/smithy-swift",
                 "../../../smithy-swift",
                 "smithy-swift",
