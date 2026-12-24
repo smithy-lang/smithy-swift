@@ -5,7 +5,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 
-import struct Foundation.Date
+#if canImport(Darwin)
+// swiftlint:disable:next unused_import
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 import func Foundation.pow
 import struct Foundation.TimeInterval
 
@@ -44,11 +49,11 @@ actor ClientSideRateLimiter {
     /// - Parameters:
     ///   - lastMaxRate: The last max rate to set.  For testing use only.
     ///   - lastThrottleTime: The last throttle time to set.  For testing use only.
-    ///   - clock: An anonymous closure that provides the current time in the form of a timestamp.  Defaults to actual time.  For testing use only.
+    ///   - clock: An anonymous closure that provides the current time in the form of a timestamp.  Defaults to a monotonic clock.  For testing use only.
     init(
         lastMaxRate: Double = 0.0,
         lastThrottleTime: TimeInterval? = nil,
-        clock: @escaping () -> TimeInterval = { Date().timeIntervalSinceReferenceDate }
+        clock: @escaping () -> TimeInterval = { ClientSideRateLimiter.monotonicTime() }
     ) {
         self.lastMaxRate = lastMaxRate
         self.lastThrottleTime = lastThrottleTime ?? clock()
@@ -142,6 +147,16 @@ actor ClientSideRateLimiter {
 
     private static func floor(_ time: TimeInterval) -> TimeInterval {
         time.rounded(.down)
+    }
+
+    /// The time in seconds on a monotonic clock, which setting the system clock does not move.
+    ///
+    /// The rate limiter needs elapsed time, not the time of day.  A system clock set back
+    /// would read as negative elapsed time.
+    static func monotonicTime() -> TimeInterval {
+        var now = timespec()
+        clock_gettime(CLOCK_MONOTONIC_RAW, &now)
+        return TimeInterval(now.tv_sec) + TimeInterval(now.tv_nsec) * 1.0E-9
     }
 
     // The following functions are not described in Retry Behavior 2.0 but are
