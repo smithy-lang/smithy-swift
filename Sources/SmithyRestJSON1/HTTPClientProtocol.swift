@@ -6,6 +6,7 @@
 //
 
 import protocol ClientRuntime.HTTPError
+import protocol ClientRuntime.ModeledError
 import protocol ClientRuntime.ServiceError
 import struct ClientRuntime.UnknownHTTPServiceError
 import struct Foundation.Data
@@ -173,6 +174,9 @@ public struct HTTPClientProtocol: ClientProtocol {
             // The message may be in a header, i.e. when the response has no body, else it is in the body.
             let message = response.errorMessageHeader ?? baseError?.resolvedMessage
 
+            // restJson1 puts the request ID only in the response headers.
+            let requestID = response.requestIDFromHeaders
+
             // Get the error type, trying the `X-Amzn-Errortype` header first, then the body fields if no header
             let unsanitizedErrorType = response.headers.value(for: "X-Amzn-Errortype")
                 ?? baseError?.__type
@@ -180,7 +184,9 @@ public struct HTTPClientProtocol: ClientProtocol {
 
             // If the error type could not be resolved, throw an unknown error
             guard let unsanitizedErrorType else {
-                throw UnknownHTTPServiceError(httpResponse: response, message: message, typeName: nil)
+                throw UnknownHTTPServiceError(
+                    httpResponse: response, message: message, typeName: nil, requestID: requestID
+                )
             }
 
             // Strip the namespace & other metadata from the error type.  See:
@@ -191,7 +197,9 @@ public struct HTTPClientProtocol: ClientProtocol {
             guard let registryEntry = operation.errorTypeRegistry.find(matcher: { $0.schema.id.name == errorType })
             else {
                 // Error type did not resolve to a modeled error, throw an unknown error instead
-                throw UnknownHTTPServiceError(httpResponse: response, message: message, typeName: errorType)
+                throw UnknownHTTPServiceError(
+                    httpResponse: response, message: message, typeName: errorType, requestID: requestID
+                )
             }
 
             // Error type was resolved.  Deserialize the modeled error from the response body
@@ -203,9 +211,9 @@ public struct HTTPClientProtocol: ClientProtocol {
             let error = try registryEntry.swiftType.deserialize(errorDeserializer)
 
             // Cast the error so that we can fill its fields
-            guard var modeledError = error as? ServiceError & HTTPError & Error else {
+            guard var modeledError = error as? ModeledError & ServiceError & HTTPError & Error else {
                 throw ClientError.invalidValue(
-                    "Modeled error does not conform to ServiceError & HTTPError & Error.  " +
+                    "Modeled error does not conform to ModeledError & ServiceError & HTTPError & Error.  " +
                     "This should never happen, please file a bug on aws-sdk-swift."
                 )
             }
@@ -216,6 +224,7 @@ public struct HTTPClientProtocol: ClientProtocol {
                 modeledError.message = message
             }
             modeledError.httpResponse = response
+            modeledError.requestID = requestID
 
             // Throw the error to the caller
             throw modeledError
