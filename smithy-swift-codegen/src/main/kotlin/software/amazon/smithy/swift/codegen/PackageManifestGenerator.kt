@@ -64,7 +64,7 @@ class PackageManifestGenerator(
                             }
                         }
                     }
-                    if (externalDependencies.any { it.targetName == "SmithyTestUtil" }) {
+                    if (ctx.settings.generateTestTarget && externalDependencies.any { it.targetName == "SmithyTestUtil" }) {
                         writer.openBlock(".testTarget(", ")") {
                             writer.write("name: \$S,", ctx.settings.testModuleName)
                             writer.openBlock("dependencies: [", "]") {

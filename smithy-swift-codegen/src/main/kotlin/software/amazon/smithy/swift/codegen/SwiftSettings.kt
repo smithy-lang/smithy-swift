@@ -60,6 +60,7 @@ class SwiftSettings(
     val localDevelopment: Boolean,
     val forceSchemaBased: Boolean,
     val dependencyVersions: Map<String, String> = emptyMap(),
+    val generateTestTarget: Boolean = true,
 ) {
     companion object {
         const val SERVICE = "service"
@@ -86,6 +87,10 @@ class SwiftSettings(
         // manifest should require.  The location is the registry scope for a dependency distributed
         // via Swift Package Registry, or the Git URL otherwise.  Overrides the dependency's own version.
         const val DEPENDENCY_VERSIONS = "dependencyVersions"
+
+        // Optional; defaults to true.  When false, the generated package manifest has no test target.
+        // Set it to false when the generated tests are not shipped with the package.
+        const val GENERATE_TEST_TARGET = "generateTestTarget"
 
         private val LOGGER: Logger = Logger.getLogger(SwiftSettings::class.java.name)
 
@@ -121,6 +126,7 @@ class SwiftSettings(
                     LOCAL_DEVELOPMENT,
                     FORCE_SCHEMA_BASED,
                     DEPENDENCY_VERSIONS,
+                    GENERATE_TEST_TARGET,
                 ),
             )
 
@@ -156,6 +162,7 @@ class SwiftSettings(
                     .getObjectMember(DEPENDENCY_VERSIONS)
                     .map { node -> node.stringMap.mapValues { it.value.expectStringNode().value } }
                     .orElse(emptyMap())
+            val generateTestTarget = config.getBooleanMemberOrDefault(GENERATE_TEST_TARGET, true)
 
             return SwiftSettings(
                 serviceId,
@@ -176,6 +183,7 @@ class SwiftSettings(
                 localDevelopment,
                 forceSchemaBased,
                 dependencyVersions,
+                generateTestTarget,
             )
         }
 

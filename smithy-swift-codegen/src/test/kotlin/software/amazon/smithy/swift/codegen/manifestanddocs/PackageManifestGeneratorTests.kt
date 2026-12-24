@@ -7,6 +7,7 @@ package software.amazon.smithy.swift.codegen.manifestanddocs
 
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.string.shouldStartWith
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
@@ -106,6 +107,31 @@ class PackageManifestGeneratorTests {
     }
 
     @Test
+    fun `it omits the test target when generateTestTarget is false`() {
+        val context =
+            setupTests(
+                "simple-service-with-operation-and-dependency.smithy",
+                "smithy.example#Example",
+                generateTestTarget = false,
+            )
+        val packageManifest = context.manifest.getFileString("MockSDK/Package.swift").get()
+        assertNotNull(packageManifest)
+        val expected = """
+            plugins: [
+                .plugin(
+                    name: "SmithyCodeGeneratorPlugin",
+                    package: "smithy-swift"
+                ),
+            ]
+        ),
+    ]
+"""
+        packageManifest.shouldContain(expected)
+        packageManifest.shouldNotContain(".testTarget(")
+        packageManifest.shouldNotContain("SmithyTestUtil")
+    }
+
+    @Test
     fun `it uses the smithy-swift version from Package version`() {
         val packageVersion = File("../Package.version").readText().trim()
         SwiftDependency.SMITHY_SWIFT_VERSION.shouldBe(packageVersion)
@@ -185,6 +211,7 @@ class PackageManifestGeneratorTests {
         serviceShapeId: String,
         additionalDependencies: List<SwiftDependency> = emptyList(),
         dependencyVersions: Map<String, String> = emptyMap(),
+        generateTestTarget: Boolean = true,
     ): TestContext {
         val testContext =
             TestContext.initContextFrom(smithyFile, serviceShapeId, MockHTTPAWSJson11ProtocolGenerator()) { model ->
@@ -192,6 +219,7 @@ class PackageManifestGeneratorTests {
                 val settingsNode =
                     getSettingsNode(serviceShapeId, "MockSDK", "2019-12-16", "MockSDKID")
                         .withMember(SwiftSettings.DEPENDENCY_VERSIONS, versionsNode)
+                        .withMember(SwiftSettings.GENERATE_TEST_TARGET, generateTestTarget)
                 SwiftSettings.from(model, settingsNode)
             }
         testContext.generationCtx.delegator.useFileWriter("xyz.swift") { writer ->
