@@ -445,7 +445,7 @@ class SwiftSymbolProvider(
                 else -> return builder // no-op
             }
         return builder.defaultValueClosure { writer ->
-            writer.addImport(SwiftDependency.SMITHY_JSON.target)
+            writer.addImport(SwiftDependency.SMITHY_JSON)
             writer.format(formatString)
         }
     }

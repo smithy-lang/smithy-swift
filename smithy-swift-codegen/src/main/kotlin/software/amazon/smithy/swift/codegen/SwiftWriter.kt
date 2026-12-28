@@ -151,6 +151,21 @@ class SwiftWriter(
         importContainer.addImport(packageName, isTestable, internalSPINames, importOnlyIfCanImport)
     }
 
+    /**
+     * Imports the dependency's target and records the dependency so it is added to the package manifest.
+     *
+     * Don't use this from writers for test files: their dependencies would be added to the main target.
+     */
+    fun addImport(
+        dependency: SwiftDependency,
+        isTestable: Boolean = false,
+        internalSPINames: List<String> = emptyList(),
+        importOnlyIfCanImport: Boolean = false,
+    ) {
+        addImport(dependency.target, isTestable, internalSPINames, importOnlyIfCanImport)
+        addDependency(dependency)
+    }
+
     fun addImportReferences(
         symbol: Symbol,
         vararg options: SymbolReference.ContextOption,

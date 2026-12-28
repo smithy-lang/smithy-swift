@@ -343,6 +343,13 @@ extension AwsJsonProtocolClient {
     }
 
     @Test
+    fun `it adds a SmithySerialization dependency for schema-based clients`() {
+        val context = setupTests("host-prefix-operation.smithy", "com.test#Example")
+        val packageManifest = getFileContents(context.manifest, "AwsJson/Package.swift")
+        packageManifest.shouldContain("name: \"SmithySerialization\",")
+    }
+
+    @Test
     fun `it renders operation implementations in extension`() {
         val context = setupTests("service-generator-test-operations.smithy", "com.test#Example")
         val contents = getFileContents(context.manifest, "AwsJson/Sources/AwsJson/AwsJsonProtocolClient.swift")
@@ -457,6 +464,7 @@ extension AwsJsonProtocolClient {
         context.generator.initializeMiddleware(context.generationCtx)
         context.generator.generateProtocolClient(context.generationCtx)
         context.generator.generateSerializers(context.generationCtx)
+        PackageManifestGenerator(context.context).writePackageManifest(context.generationCtx.delegator.dependencies)
         context.generationCtx.delegator.flushWriters()
         return context
     }
