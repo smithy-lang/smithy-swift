@@ -13,6 +13,7 @@ service HTTPPayload {
         DocumentHTTPPayload
         StringHTTPPayload
         BlobHTTPPayload
+        StreamingBlobHTTPPayload
     ]
 }
 
@@ -77,3 +78,19 @@ structure BlobHTTPPayloadInput {
     @httpPayload
     payload: Blob
 }
+
+@http(method: "PUT", uri: "/StreamingBlobHTTPPayload")
+operation StreamingBlobHTTPPayload {
+    input: StreamingBlobHTTPPayloadInput
+}
+
+structure StreamingBlobHTTPPayloadInput {
+    @httpHeader("Content-Type")
+    contentType: String
+
+    @httpPayload
+    payload: StreamingBlob = ""
+}
+
+@streaming
+blob StreamingBlob

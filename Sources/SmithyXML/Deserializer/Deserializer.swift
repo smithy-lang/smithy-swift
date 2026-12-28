@@ -154,6 +154,17 @@ public final class Deserializer: ShapeDeserializer {
         return Deserializer(reader: reader, position: .empty)
     }
 
+    /// Returns the text of the first child element with the passed name, or `nil` if there is no such element.
+    ///
+    /// Child elements before it are skipped, as with ``child(named:)``.
+    /// - Parameter name: The name of the child element, as written in the XML including any prefix.
+    /// - Returns: The text of the child element, or `nil` if there is no such element.
+    public func childText(named name: String) throws -> String? {
+        let child = try child(named: name)
+        guard child.elementName != nil else { return nil }
+        return try child.text(nil)
+    }
+
     // MARK: - Aggregate types
 
     public func readStruct<T: DeserializableStruct>(_ schema: Schema, _ value: inout T) throws {

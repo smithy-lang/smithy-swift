@@ -35,6 +35,11 @@ public protocol ModeledError {
     ///
     /// Will be `false` when `isRetryable` is also false.
     static var isThrottling: Bool { get }
+
+    /// The ID of the request that resulted in this error, if known.
+    ///
+    /// Set by the client protocol when it reads the error from a response.
+    var requestID: String? { get set }
 }
 
 extension ModeledError {
