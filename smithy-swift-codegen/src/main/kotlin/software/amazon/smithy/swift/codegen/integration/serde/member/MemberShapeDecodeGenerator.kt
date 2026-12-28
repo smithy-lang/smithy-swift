@@ -297,7 +297,7 @@ open class MemberShapeDecodeGenerator(
         useZeroValue: Boolean,
         node: Node,
     ): String {
-        writer.addImport(SwiftDependency.SMITHY_JSON.target)
+        writer.addImport(SwiftDependency.SMITHY_JSON)
         return when {
             node.isObjectNode -> writer.format(" ?? [:]")
             node.isArrayNode -> writer.format(" ?? []")
