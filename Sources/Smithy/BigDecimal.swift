@@ -112,7 +112,8 @@ public struct BigDecimal: Hashable, CustomStringConvertible, Sendable {
             guard parts.exponent <= 4300 else { return nil }
             digits += String(repeating: "0", count: Int(parts.exponent))
         } else {
-            let drop = Int(clamping: -parts.exponent)
+            // Int64.min can't be negated, so use the magnitude
+            let drop = Int(clamping: parts.exponent.magnitude)
             guard drop <= digits.count, digits.suffix(drop).allSatisfy({ $0 == "0" }) else { return nil }
             digits = String(digits.dropLast(drop))
         }
