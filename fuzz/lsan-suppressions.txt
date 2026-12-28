@@ -1,0 +1,2 @@
+# Foundation on Linux leaks a character set when a DateFormatter parses a string.
+leak:NSCharacterSet
