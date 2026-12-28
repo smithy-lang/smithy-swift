@@ -100,16 +100,18 @@ final class DeserializerTests: XCTestCase {
         XCTAssertEqual(try deserialize("<TestShape><double>Infinity</double></TestShape>").double, .infinity)
     }
 
-    func test_floatingPoint_itRejectsNonSmithyValues() {
-        for text in ["inf", "nan", "0x1p3", "abc"] {
-            XCTAssertThrowsError(try deserialize("<TestShape><double>\(text)</double></TestShape>"), text)
+    func test_floatingPoint_itLeavesMembersUnsetForNonSmithyValues() throws {
+        for text in ["inf", "nan", "0x1p3", "abc", ""] {
+            XCTAssertNil(try deserialize("<TestShape><double>\(text)</double></TestShape>").double, text)
         }
     }
 
-    func test_integers_itRejectsOutOfRangeAndNonIntegerValues() {
-        XCTAssertThrowsError(try deserialize("<TestShape><byte>128</byte></TestShape>"))
-        XCTAssertThrowsError(try deserialize("<TestShape><integer>1.5</integer></TestShape>"))
-        XCTAssertThrowsError(try deserialize("<TestShape><boolean>yes</boolean></TestShape>"))
+    func test_integers_itLeavesMembersUnsetForOutOfRangeAndNonIntegerValues() throws {
+        XCTAssertNil(try deserialize("<TestShape><byte>128</byte></TestShape>").byte)
+        XCTAssertNil(try deserialize("<TestShape><integer>1.5</integer></TestShape>").integer)
+        XCTAssertNil(try deserialize("<TestShape><integer></integer></TestShape>").integer)
+        XCTAssertNil(try deserialize("<TestShape><integer/></TestShape>").integer)
+        XCTAssertNil(try deserialize("<TestShape><boolean>yes</boolean></TestShape>").boolean)
     }
 
     func test_blob_itIgnoresWhitespaceInBase64() throws {
@@ -118,16 +120,16 @@ final class DeserializerTests: XCTestCase {
         XCTAssertEqual(shape.blob, Data("value".utf8))
     }
 
-    func test_blob_itRejectsInvalidBase64() {
+    func test_blob_itLeavesMembersUnsetForInvalidBase64() throws {
         for text in ["dmFs*dWU=", "!!!!", "not base64"] {
-            XCTAssertThrowsError(try deserialize("<TestShape><blob>\(text)</blob></TestShape>"), text)
+            XCTAssertNil(try deserialize("<TestShape><blob>\(text)</blob></TestShape>").blob, text)
         }
     }
 
-    func test_epochSeconds_itRejectsNonSmithyValues() {
+    func test_epochSeconds_itLeavesMembersUnsetForNonSmithyValues() throws {
         for text in ["nan", "inf", "0x1p3", "1e400"] {
-            XCTAssertThrowsError(
-                try deserialize("<TestShape><epochSeconds>\(text)</epochSeconds></TestShape>"), text
+            XCTAssertNil(
+                try deserialize("<TestShape><epochSeconds>\(text)</epochSeconds></TestShape>").epochSeconds, text
             )
         }
     }
@@ -137,6 +139,26 @@ final class DeserializerTests: XCTestCase {
 
         XCTAssertEqual(shape.integer, 42)
         XCTAssertEqual(shape.boolean, true)
+    }
+
+    func test_invalidValues_itReadsTheMembersAfterAnInvalidValue() throws {
+        let shape = try deserialize("<TestShape><nested><integer>x</integer><string>inner</string></nested>" +
+            "<integer>a<b>1</b></integer><boolean/><string>outer</string></TestShape>")
+
+        XCTAssertNil(shape.nested?.integer)
+        XCTAssertEqual(shape.nested?.string, "inner")
+        XCTAssertNil(shape.integer)
+        XCTAssertNil(shape.boolean)
+        XCTAssertEqual(shape.string, "outer")
+    }
+
+    func test_invalidValues_itThrowsForAnInvalidUnionMember() {
+        XCTAssertThrowsError(try deserialize("<TestShape><union><integer>x</integer></union></TestShape>"))
+    }
+
+    func test_invalidValues_itThrowsWhenTheXMLIsNotWellFormed() {
+        XCTAssertThrowsError(try deserialize("<TestShape><integer>x</TestShape>"))
+        XCTAssertThrowsError(try deserialize("<TestShape><integer>x</integer>"))
     }
 
     // MARK: - Structures
