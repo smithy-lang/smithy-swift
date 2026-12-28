@@ -1,0 +1,56 @@
+name: Fuzz
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    paths:
+      - 'fuzz/**'
+      - 'scripts/fuzz.sh'
+      - '.github/workflows/fuzz.yml'
+      - 'Package.swift'
+      - 'Sources/Smithy/**'
+      - 'Sources/SmithyJSON/**'
+      - 'Sources/SmithySerialization/**'
+      - 'Sources/SmithyTimestamps/**'
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: 'How long to fuzz, in seconds'
+        type: number
+        default: 1800
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  AWS_SWIFT_SDK_USE_PRERELEASE_CRT: 1
+
+jobs:
+  json-deserializer:
+    if: github.repository == 'smithy-lang/smithy-swift' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    container:
+      image: swift:6.4-noble
+    steps:
+      - name: Checkout smithy-swift
+        uses: actions/checkout@v6
+      - name: Install openssl
+        run: apt-get update && apt-get install -y libssl-dev
+      - name: Run Checks on Corpus
+        run: swift test --package-path fuzz
+      - name: Fuzz
+        env:
+          SECONDS_TO_FUZZ: ${{ inputs.seconds || 120 }}
+        run: ./scripts/fuzz.sh "$SECONDS_TO_FUZZ"
+      - name: Save Failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-failures
+          path: build/fuzz/failures
+          if-no-files-found: ignore

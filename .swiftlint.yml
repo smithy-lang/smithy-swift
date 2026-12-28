@@ -5,6 +5,7 @@ excluded:
   - test-sdks/*
   - Package.swift
   - serde-benchmark/*
+  - fuzz/*
 
 analyzer_rules:
   - unused_import
