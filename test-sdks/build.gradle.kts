@@ -33,6 +33,7 @@ val testSDKs = listOf(
     TestSDK("AWSJSON"),
     // Its operations come from the protocol test corpus, & carry event stream tests ported to awsJson1_0.
     TestSDK("AWSJSONEventStream", removeUnusedShapes = false),
+    TestSDK("AWSJSONErrors"),
     TestSDK("BigNum", true),
     TestSDK("EndpointBDD"),
     TestSDK("EventStream"),
@@ -51,6 +52,7 @@ val testSDKs = listOf(
     TestSDK("RestJSONEventStreamSchemaBased", true),
     // Its operations are shared with the rpcv2Json corpus service & carry tests for both protocols.
     TestSDK("RpcV2CborCorpus", service = "smithy.protocoltests.corpus#RpcV2CborCorpusTests", removeUnusedShapes = false),
+    TestSDK("RPCv2CBORErrors"),
     // The awsQuery protocol tests from smithy-aws-protocol-tests, run against schema-based serde.
     TestSDK("AWSQueryProtocol", true, service = "aws.protocoltests.query#AwsQuery"),
     // The ec2Query protocol tests from smithy-aws-protocol-tests, run against schema-based serde.

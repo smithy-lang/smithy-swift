@@ -68,6 +68,24 @@ final class HTTPClientProtocolRequestTests: XCTestCase {
         XCTAssertEqual(body, Data(#"{"b":456}"#.utf8))
     }
 
+    // MARK: - Streaming payloads
+
+    func test_streamingBlobPayload_itUsesTheContentTypeHeaderWhenSet() async throws {
+        let input = StreamingBlobHTTPPayloadInput(contentType: "text/plain", payload: .data(Data("abc".utf8)))
+        let request = try serialize(HTTPPayloadClient.streamingBlobHTTPPayloadOperation, input)
+
+        let body = try await request.body.readData()
+        XCTAssertEqual(request.headers.values(for: "Content-Type"), ["text/plain"])
+        XCTAssertEqual(body, Data("abc".utf8))
+    }
+
+    func test_streamingBlobPayload_itUsesOctetStreamWhenContentTypeIsNotSet() async throws {
+        let input = StreamingBlobHTTPPayloadInput(payload: .data(Data("abc".utf8)))
+        let request = try serialize(HTTPPayloadClient.streamingBlobHTTPPayloadOperation, input)
+
+        XCTAssertEqual(request.headers.values(for: "Content-Type"), ["application/octet-stream"])
+    }
+
     // MARK: - Helpers
 
     private func serialize<Input: SerializableStruct, Output: DeserializableStruct>(

@@ -7,6 +7,7 @@
 
 import class ClientRuntime.AwsQueryCompatibleErrorDetails
 import protocol ClientRuntime.HTTPError
+import protocol ClientRuntime.ModeledError
 import protocol ClientRuntime.ServiceError
 import struct ClientRuntime.UnknownHTTPServiceError
 import struct Foundation.Data
@@ -192,14 +193,15 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
                 let error = try registryEntry.swiftType.deserialize(errorDeserializer)
 
                 // Cast the error so that we can fill its fields
-                guard var modeledError = error as? ServiceError & HTTPError & Error else {
+                guard var modeledError = error as? ModeledError & ServiceError & HTTPError & Error else {
                     throw ClientError.invalidValue(
-                        "Modeled error does not conform to ServiceError & HTTPError & Error.  " +
+                        "Modeled error does not conform to ModeledError & ServiceError & HTTPError & Error.  " +
                         "This should never happen, please file a bug on aws-sdk-swift."
                     )
                 }
                 modeledError.message = baseError.message
                 modeledError.httpResponse = response
+                modeledError.requestID = response.requestIDFromHeaders
 
                 // Throw the error to the caller
                 throw modeledError
@@ -208,7 +210,8 @@ public struct HTTPClientProtocol: SmithySerialization.ClientProtocol {
                 throw UnknownHTTPServiceError(
                     httpResponse: response,
                     message: baseError.message,
-                    typeName: code
+                    typeName: code,
+                    requestID: response.requestIDFromHeaders
                 )
             }
         }
