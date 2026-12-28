@@ -90,6 +90,9 @@ extension Date {
     /// The date returned will be from the first formatter, in the given formatters list, that is able to successfully convert the date to a string.
     /// Returns `nil` if the none of the given formatters were able to create a date from the given string or if formatters is empty.
     init?(from string: String, formatters: [DateFormatter]) {
+        // On Linux, DateFormatter crashes when a combining character follows the part of the string that it parsed.
+        // Only ASCII characters are used in the supported formats.
+        guard string.utf8.allSatisfy({ $0 < 0x80 }) else { return nil }
         for formatter in formatters {
             if let date = formatter.date(from: string) {
                 self = date
