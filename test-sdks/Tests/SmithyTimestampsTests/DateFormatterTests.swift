@@ -495,4 +495,10 @@ class DateFormatterTests: XCTestCase {
             )
         }
     }
+
+    func test_rfc5322_returnsNilForACombiningCharacterAfterADate() {
+        // This crashes in Foundation's DateFormatter on Linux
+        XCTAssertNil(Date(rfc5322String: "Tue, 29 Apr 2014 18:30:38 GMT\u{0301}"))
+        XCTAssertNil(Date(rfc5322String: "Tue, 29\u{0F8F}"))
+    }
 }
