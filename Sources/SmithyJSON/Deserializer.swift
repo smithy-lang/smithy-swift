@@ -7,6 +7,7 @@
 
 import struct Foundation.Data
 import struct Foundation.Date
+import func Foundation.memcmp
 @_spi(SchemaBasedSerde)
 @_spi(SmithyDocumentImpl) import Smithy
 @_spi(SchemaBasedSerde)
@@ -57,6 +58,9 @@ public final class Deserializer: ShapeDeserializer {
 
     /// The number of JSON objects & arrays enclosing the current position.
     private var depth = 0
+
+    /// The schema of the last structure or union that was read, and its members.
+    private var lastStructure: (schema: Schema, members: StructureMembersExtension)?
 
     public init(usesJSONNameTrait: Bool, data: Data) throws {
         self.usesJSONNameTrait = usesJSONNameTrait
@@ -117,7 +121,14 @@ public final class Deserializer: ShapeDeserializer {
         try read {
             try nullCheck()
             guard bytes[position] == .doubleQuote else { throw SerializerError("Expected string") }
-            let data = try withStringBytes { Data(base64Encoded: Data($0)) }
+            let data = try withStringBytes { string -> Data? in
+                // The bytes are only used during decoding, so they don't need to be copied.
+                guard let start = string.baseAddress, !string.isEmpty else { return Data() }
+                let base64 = Data(
+                    bytesNoCopy: UnsafeMutableRawPointer(mutating: start), count: string.count, deallocator: .none
+                )
+                return Data(base64Encoded: base64)
+            }
             guard let data else { throw SerializerError("String is not valid base64") }
             return data
         }
@@ -249,7 +260,7 @@ public final class Deserializer: ShapeDeserializer {
         try enterContainer()
         defer { depth -= 1 }
 
-        let membersExtension = try schema.getOrCreateExtension(StructureMembersExtension.self)
+        let membersExtension = try membersExtension(for: schema)
         let members = membersExtension.members
         let names = usesJSONNameTrait ? membersExtension.jsonNames : membersExtension.memberNames
 
@@ -300,6 +311,18 @@ public final class Deserializer: ShapeDeserializer {
         }
     }
 
+    /// Gets the members of a structure or union.
+    ///
+    /// The last result is kept, since the elements of a list or map all have the same schema, and getting an extension
+    /// from a schema takes a lock.
+    @inline(__always)
+    private func membersExtension(for schema: Schema) throws -> StructureMembersExtension {
+        if let lastStructure, lastStructure.schema === schema { return lastStructure.members }
+        let members = try schema.getOrCreateExtension(StructureMembersExtension.self)
+        lastStructure = (schema, members)
+        return members
+    }
+
     private func readListValue<E>(_ consumer: (any ShapeDeserializer) throws -> E) throws -> [E] {
         try nullCheck()
         guard bytes[position] == .openingSquareBrace else { throw SerializerError("Expected list") }
@@ -307,18 +330,19 @@ public final class Deserializer: ShapeDeserializer {
         try enterContainer()
         defer { depth -= 1 }
 
-        var list = [E]()
         if peek() == .closingSquareBrace {
             position += 1
-            return list
+            return []
         }
+        var elements = ElementBuffer<E>()
+        defer { elements.deallocate() }
         while true {
             skipWhitespace()
             let elementStart = position
             do {
                 let element = try consumer(self)
                 if position == elementStart { try skipValue() }
-                list.append(element)
+                elements.append(element)
             } catch is DecodedNull {
                 // JSON deserializer "tolerates" nulls in non-sparse lists, so the element is left out of the list.
                 // Return to the start of the element & skip it, in case it was partially read.
@@ -330,7 +354,7 @@ public final class Deserializer: ShapeDeserializer {
                 position += 1
             case .closingSquareBrace:
                 position += 1
-                return list
+                return elements.moveToArray()
             default:
                 throw syntaxError("expected ',' or ']'")
             }
@@ -356,7 +380,7 @@ public final class Deserializer: ShapeDeserializer {
             skipWhitespace()
             let valueStart = position
             do {
-                map[key] = try consumer(self)
+                map.updateValue(try consumer(self), forKey: key)
                 if position == valueStart { try skipValue() }
             } catch is DecodedNull {
                 // JSON deserializer "tolerates" nulls in non-sparse maps, so the key is left out of the map.
@@ -454,6 +478,10 @@ public final class Deserializer: ShapeDeserializer {
 
     private func readIntegerValue<I: FixedWidthInteger>(_ type: I.Type, name: String) throws -> I {
         try nullCheck()
+        if let int64 = scanShortInteger() {
+            guard let value = I(exactly: int64) else { throw SerializerError("Number is not \(name)") }
+            return value
+        }
         guard let number = try scanNumber() else { throw SerializerError("Expected number") }
         guard let int64 = int64Value(number), let value = I(exactly: int64) else {
             throw SerializerError("Number is not \(name)")
@@ -485,9 +513,17 @@ public final class Deserializer: ShapeDeserializer {
     ///
     /// The current position must be on the opening double quote of the string.
     private func readStringValue() throws -> String {
-        // Bytes from withStringBytes are already validated as UTF-8, so decoding cannot fail.
-        // swiftlint:disable:next optional_data_string_conversion
-        try withStringBytes { String(decoding: $0, as: UTF8.self) }
+        try withUnvalidatedStringBytes { bytes, isASCII in
+            // swiftlint:disable:next optional_data_string_conversion
+            var string = String(decoding: bytes, as: UTF8.self)
+            // Bytes that aren't valid UTF-8 are replaced while decoding, so they are valid only if none were changed.
+            // This is faster than validating them separately, since decoding also validates them.
+            let isValid = isASCII || string.withUTF8 { decoded in
+                decoded.count == bytes.count && memcmp(decoded.baseAddress!, bytes.baseAddress!, bytes.count) == 0
+            }
+            guard isValid else { throw SerializerError("String is not valid UTF-8") }
+            return string
+        }
     }
 
     /// Reads the JSON string at the current position, and passes its unescaped UTF-8 bytes to `body`.
@@ -495,44 +531,90 @@ public final class Deserializer: ShapeDeserializer {
     /// The bytes passed to `body` have been validated as UTF-8, and are only valid for the duration of the call.
     /// The current position must be on the opening double quote of the string.
     /// After this method returns, the current position is just past the closing double quote.
+    @inline(__always)
     private func withStringBytes<R>(_ body: (UnsafeBufferPointer<UInt8>) throws -> R) throws -> R {
+        try withUnvalidatedStringBytes { bytes, isASCII in
+            if !isASCII { try Self.validateUTF8(bytes) }
+            return try body(bytes)
+        }
+    }
+
+    /// The same as `withStringBytes(_:)`, but the bytes may not be valid UTF-8 unless they are ASCII, which is
+    /// passed to `body` as well.
+    @inline(__always)
+    private func withUnvalidatedStringBytes<R>(
+        _ body: (UnsafeBufferPointer<UInt8>, _ isASCII: Bool) throws -> R
+    ) throws -> R {
         position += 1 // skip the opening double quote
         let start = position
         var highBits: UInt8 = 0
         while true {
+            position = endOfPlainBytes(from: position, highBits: &highBits)
             let byte = bytes[position]
             if byte == .doubleQuote {
                 // The string has no escape sequences, so its bytes may be passed to body without copying.
                 let stringBytes = UnsafeBufferPointer(start: bytes + start, count: position - start)
-                if highBits >= 0x80 { try Self.validateUTF8(stringBytes) }
                 position += 1
-                return try body(stringBytes)
+                return try body(stringBytes, highBits < 0x80)
             } else if byte == .backslash {
                 // The string has escape sequences, so it is unescaped into a separate buffer.
                 var unescaped = [UInt8](UnsafeBufferPointer(start: bytes + start, count: position - start))
-                try readEscapedString(into: &unescaped, highBits: highBits)
-                return try unescaped.withUnsafeBufferPointer(body)
+                try readEscapedString(into: &unescaped)
+                return try unescaped.withUnsafeBufferPointer { try body($0, false) }
             } else if byte < 0x20 {
                 // Control characters, including the zero sentinel at the end of the data, must be escaped.
                 throw syntaxError("unescaped control character in string")
             }
-            highBits |= byte
-            position += 1
         }
+    }
+
+    /// Returns the position of the first quote, backslash, or control character at or after `start`.
+    ///
+    /// Eight bytes are checked at a time.  All of the bytes passed over are combined into `highBits`.
+    @inline(__always)
+    private func endOfPlainBytes(from start: Int, highBits: inout UInt8) -> Int {
+        let ones: UInt64 = 0x0101_0101_0101_0101
+        let highs: UInt64 = 0x8080_8080_8080_8080
+        var index = start
+        var combined: UInt64 = 0
+        // The sentinel follows the last byte, so up to `count + 1` bytes may be read.
+        while index + 8 <= count + 1 {
+            let word = UInt64(littleEndian: UnsafeRawPointer(bytes + index).loadUnaligned(as: UInt64.self))
+            let quotes = word ^ (ones &* UInt64(UInt8.doubleQuote))
+            let backslashes = word ^ (ones &* UInt64(UInt8.backslash))
+            // The high bit is set in the lowest byte that matches, and possibly in bytes above it.
+            let matches = ((quotes &- ones) & ~quotes
+                | (backslashes &- ones) & ~backslashes
+                | (word &- (ones &* 0x20)) & ~word) & highs
+            if matches != 0 {
+                let length = matches.trailingZeroBitCount / 8
+                if length > 0 { combined |= word << UInt64(64 - 8 * length) }
+                index += length
+                if combined & highs != 0 { highBits = 0x80 }
+                return index
+            }
+            combined |= word
+            index += 8
+        }
+        if combined & highs != 0 { highBits = 0x80 }
+        while bytes[index] >= 0x20, bytes[index] != .doubleQuote, bytes[index] != .backslash {
+            highBits |= bytes[index]
+            index += 1
+        }
+        return index
     }
 
     /// Reads the remainder of a JSON string that contains escape sequences, appending its unescaped bytes to
     /// `unescaped`.
     ///
     /// The current position must be on a backslash within the string.
-    private func readEscapedString(into unescaped: inout [UInt8], highBits: UInt8) throws {
-        var highBits = highBits
+    private func readEscapedString(into unescaped: inout [UInt8]) throws {
+        var highBits: UInt8 = 0
         while true {
             let byte = bytes[position]
             switch byte {
             case .doubleQuote:
                 position += 1
-                if highBits >= 0x80 { try unescaped.withUnsafeBufferPointer(Self.validateUTF8) }
                 return
             case .backslash:
                 position += 1
@@ -557,9 +639,9 @@ public final class Deserializer: ShapeDeserializer {
             case 0..<0x20:
                 throw syntaxError("unescaped control character in string")
             default:
-                highBits |= byte
-                unescaped.append(byte)
-                position += 1
+                let start = position
+                position = endOfPlainBytes(from: start, highBits: &highBits)
+                unescaped.append(contentsOf: UnsafeBufferPointer(start: bytes + start, count: position - start))
             }
         }
     }
@@ -717,6 +799,30 @@ public final class Deserializer: ShapeDeserializer {
             skipDigits()
         }
         return Number(start: start, end: position, isInteger: isInteger)
+    }
+
+    /// Reads an integer of up to 18 digits, which can't overflow, in a single pass.
+    ///
+    /// Returns `nil` without changing position for anything else, including numbers that aren't valid.
+    @inline(__always)
+    private func scanShortInteger() -> Int64? {
+        var index = position
+        let isNegative = bytes[index] == .minus
+        if isNegative { index += 1 }
+        let start = index
+        var value: Int64 = 0
+        while Self.isDigit(bytes[index]), index - start < 19 {
+            value = value &* 10 &+ Int64(bytes[index] &- .digit0)
+            index += 1
+        }
+        let length = index - start
+        guard length > 0, length < 19, length == 1 || bytes[start] != .digit0 else { return nil }
+        switch bytes[index] {
+        case .period, .e, .E: return nil
+        default: break
+        }
+        position = index
+        return isNegative ? -value : value
     }
 
     @inline(__always)
@@ -946,6 +1052,47 @@ public final class Deserializer: ShapeDeserializer {
 
     /// Supplies zero/false/empty values for `@required` members that have no `@default`.
     private static let defaultValueDeserializer = DefaultValueDeserializer()
+}
+
+/// Collects the elements of a list whose length isn't known.
+///
+/// Since list elements are read by an unspecialized generic method, appending to an `Array` looks up type metadata
+/// at runtime for every element.  Storing elements through a pointer does not.
+private struct ElementBuffer<Element> {
+    private var elements = UnsafeMutablePointer<Element>.allocate(capacity: 4)
+    private var capacity = 4
+    private var count = 0
+
+    @inline(__always)
+    mutating func append(_ element: Element) {
+        if count == capacity { grow() }
+        (elements + count).initialize(to: element)
+        count += 1
+    }
+
+    private mutating func grow() {
+        let larger = UnsafeMutablePointer<Element>.allocate(capacity: capacity * 2)
+        larger.moveInitialize(from: elements, count: count)
+        elements.deallocate()
+        elements = larger
+        capacity *= 2
+    }
+
+    /// Moves the elements to an array of exactly their size, leaving this buffer empty.
+    mutating func moveToArray() -> [Element] {
+        let count = self.count
+        self.count = 0
+        return Array(unsafeUninitializedCapacity: count) { buffer, initializedCount in
+            if let start = buffer.baseAddress { start.moveInitialize(from: elements, count: count) }
+            initializedCount = count
+        }
+    }
+
+    /// Destroys any remaining elements & frees the buffer.
+    func deallocate() {
+        elements.deinitialize(count: count)
+        elements.deallocate()
+    }
 }
 
 extension SerializerError {
