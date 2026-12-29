@@ -324,7 +324,10 @@ public final class Deserializer: ShapeDeserializer {
     }
 
     public func readLong(_ schema: Schema) throws -> Int64 {
-        try integer(schema)
+        let long: Int64 = try integer(schema)
+        // Generated code stores a long in an Int, which is 32 bits wide on some watchOS devices.
+        guard Int(exactly: long) != nil else { throw invalidValue("\(schema.id): \(long) does not fit into Int") }
+        return long
     }
 
     public func readFloat(_ schema: Schema) throws -> Float {
