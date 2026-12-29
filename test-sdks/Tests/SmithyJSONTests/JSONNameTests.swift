@@ -7,7 +7,7 @@
 
 import XCTest
 @_spi(SchemaBasedSerde) import Smithy
-@_spi(SchemaBasedSerde) import SmithyJSON
+@_spi(SchemaBasedSerde) @testable import SmithyJSON
 @_spi(SchemaBasedSerde) import JSONNameTestSDK
 
 final class JSONNameTests: XCTestCase {
@@ -160,6 +160,23 @@ final class JSONNameTests: XCTestCase {
         let subject = Serializer(usesJSONNameTrait: false)
         try subject.writeString(member, "v")
         XCTAssertEqual(try subject.data, Data(#""plainName":"v""#.utf8))
+    }
+
+    // MARK: - Size of cached member names
+
+    // A cached key lives as long as its schema, which is usually for the life of the process.  It
+    // must not hold on to the large buffer of the serializer that was used to create it.
+
+    func test_cachedMemberName_doesNotRetainTheSerializersBuffer() throws {
+        let member = Schema(id: .init("ns.test", "Struct", "plainName"), type: .string, containerType: .structure)
+
+        let memberNameKey = try XCTUnwrap(MemberNameExtension(schema: member).name)
+        XCTAssertEqual(memberNameKey, Array(#""plainName":"#.utf8))
+        XCTAssertLessThan(memberNameKey.capacity, 128)
+
+        let jsonNameKey = try XCTUnwrap(JSONNameExtension(schema: member).name)
+        XCTAssertEqual(jsonNameKey, Array(#""plainName":"#.utf8))
+        XCTAssertLessThan(jsonNameKey.capacity, 128)
     }
 
     func test_jsonNameSerialize_isThreadSafeWhenBothModesRaceToPopulateTheCache() throws {
