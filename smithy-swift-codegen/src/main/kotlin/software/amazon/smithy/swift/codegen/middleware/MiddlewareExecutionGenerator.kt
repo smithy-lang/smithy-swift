@@ -147,7 +147,7 @@ class MiddlewareExecutionGenerator(
         httpProtocolCustomizable.renderContextAttributes(ctx, writer, serviceShape, op)
 
         if (isSchemaBased) {
-            writer.addImport(SwiftDependency.SMITHY_SERIALIZATION.target, false, listOf("SchemaBasedSerde"))
+            writer.addImport(SwiftDependency.SMITHY_SERIALIZATION, internalSPINames = listOf("SchemaBasedSerde"))
             writer.write("  .withOperationProperties(value: operation)")
         }
 

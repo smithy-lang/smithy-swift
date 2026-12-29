@@ -95,6 +95,13 @@ final class DocumentBigNumberTests: XCTestCase {
         XCTAssertEqual(Document(LongDocument(value: 5)), Document(BigIntegerDocument(value: 5)))
     }
 
+    func test_bigDecimal_throwsForWholeNumberWhenExponentIsInt64Min() throws {
+        let document = Document(BigDecimalDocument(value: try BigDecimal("1e\(Int64.min)")))
+
+        XCTAssertThrowsError(try document.asInteger())
+        XCTAssertThrowsError(try document.asBigIntegerValue())
+    }
+
     func test_equality_comparesBigDecimalsWithManyTrailingZeros() throws {
         let zeros = String(repeating: "0", count: 3000)
 

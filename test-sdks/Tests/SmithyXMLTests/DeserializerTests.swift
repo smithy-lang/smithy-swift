@@ -100,16 +100,18 @@ final class DeserializerTests: XCTestCase {
         XCTAssertEqual(try deserialize("<TestShape><double>Infinity</double></TestShape>").double, .infinity)
     }
 
-    func test_floatingPoint_itRejectsNonSmithyValues() {
-        for text in ["inf", "nan", "0x1p3", "abc"] {
-            XCTAssertThrowsError(try deserialize("<TestShape><double>\(text)</double></TestShape>"), text)
+    func test_floatingPoint_itLeavesMembersUnsetForNonSmithyValues() throws {
+        for text in ["inf", "nan", "0x1p3", "abc", ""] {
+            XCTAssertNil(try deserialize("<TestShape><double>\(text)</double></TestShape>").double, text)
         }
     }
 
-    func test_integers_itRejectsOutOfRangeAndNonIntegerValues() {
-        XCTAssertThrowsError(try deserialize("<TestShape><byte>128</byte></TestShape>"))
-        XCTAssertThrowsError(try deserialize("<TestShape><integer>1.5</integer></TestShape>"))
-        XCTAssertThrowsError(try deserialize("<TestShape><boolean>yes</boolean></TestShape>"))
+    func test_integers_itLeavesMembersUnsetForOutOfRangeAndNonIntegerValues() throws {
+        XCTAssertNil(try deserialize("<TestShape><byte>128</byte></TestShape>").byte)
+        XCTAssertNil(try deserialize("<TestShape><integer>1.5</integer></TestShape>").integer)
+        XCTAssertNil(try deserialize("<TestShape><integer></integer></TestShape>").integer)
+        XCTAssertNil(try deserialize("<TestShape><integer/></TestShape>").integer)
+        XCTAssertNil(try deserialize("<TestShape><boolean>yes</boolean></TestShape>").boolean)
     }
 
     func test_blob_itIgnoresWhitespaceInBase64() throws {
@@ -118,17 +120,37 @@ final class DeserializerTests: XCTestCase {
         XCTAssertEqual(shape.blob, Data("value".utf8))
     }
 
-    func test_blob_itRejectsInvalidBase64() {
+    func test_blob_itLeavesMembersUnsetForInvalidBase64() throws {
         for text in ["dmFs*dWU=", "!!!!", "not base64"] {
-            XCTAssertThrowsError(try deserialize("<TestShape><blob>\(text)</blob></TestShape>"), text)
+            XCTAssertNil(try deserialize("<TestShape><blob>\(text)</blob></TestShape>").blob, text)
         }
     }
 
-    func test_epochSeconds_itRejectsNonSmithyValues() {
+    func test_epochSeconds_itLeavesMembersUnsetForNonSmithyValues() throws {
         for text in ["nan", "inf", "0x1p3", "1e400"] {
-            XCTAssertThrowsError(
-                try deserialize("<TestShape><epochSeconds>\(text)</epochSeconds></TestShape>"), text
+            XCTAssertNil(
+                try deserialize("<TestShape><epochSeconds>\(text)</epochSeconds></TestShape>").epochSeconds, text
             )
+        }
+    }
+
+    func test_timestamps_itLeavesMembersUnsetForInvalidText() throws {
+        for text in ["", "yesterday", "1398796238"] {
+            let xml = "<TestShape><dateTime>\(text)</dateTime><httpDate>\(text)</httpDate></TestShape>"
+            let shape = try deserialize(xml)
+
+            XCTAssertNil(shape.dateTime, text)
+            XCTAssertNil(shape.httpDate, text)
+        }
+    }
+
+    func test_bigNumbers_itLeavesMembersUnsetForInvalidText() throws {
+        for text in ["", "abc", "1.2.3"] {
+            let xml = "<TestShape><bigInteger>\(text)</bigInteger><bigDecimal>\(text)</bigDecimal></TestShape>"
+            let shape = try deserialize(xml)
+
+            XCTAssertNil(shape.bigInteger, text)
+            XCTAssertNil(shape.bigDecimal, text)
         }
     }
 
@@ -137,6 +159,75 @@ final class DeserializerTests: XCTestCase {
 
         XCTAssertEqual(shape.integer, 42)
         XCTAssertEqual(shape.boolean, true)
+    }
+
+    func test_invalidValues_itReadsTheMembersAfterAnInvalidValue() throws {
+        let shape = try deserialize("<TestShape><nested><integer>x</integer><string>inner</string></nested>" +
+            "<integer>a<b>1</b></integer><boolean/><string>outer</string></TestShape>")
+
+        XCTAssertNil(shape.nested?.integer)
+        XCTAssertEqual(shape.nested?.string, "inner")
+        XCTAssertNil(shape.integer)
+        XCTAssertNil(shape.boolean)
+        XCTAssertEqual(shape.string, "outer")
+    }
+
+    func test_invalidValues_itLeavesOnlyTheInvalidAttributeUnset() throws {
+        XCTAssertEqual(try deserialize("<TestShape count=\"3\"/>").integerAttribute, 3)
+
+        let shape = try deserialize("<TestShape count=\"x\" test=\"a\"><string>b</string></TestShape>")
+
+        XCTAssertNil(shape.integerAttribute)
+        XCTAssertEqual(shape.attribute, "a")
+        XCTAssertEqual(shape.string, "b")
+    }
+
+    func test_invalidValues_itKeepsThePrefilledValueOfARequiredMember() throws {
+        let xml = "<TestShape><requiredInteger>x</requiredInteger><string>a</string></TestShape>"
+        let shape = try deserialize(xml)
+
+        XCTAssertEqual(shape.requiredInteger, 0)
+        XCTAssertEqual(shape.string, "a")
+    }
+
+    // The member that holds the list or map isn't skipped either, though it is a structure member.
+    func test_invalidValues_itThrowsForAnInvalidListItem() throws {
+        func wrapped(_ item: String) -> String {
+            "<integerList><member>1</member><member>\(item)</member></integerList>"
+        }
+        func flattened(_ item: String) -> String { "<flatInteger>1</flatInteger><flatInteger>\(item)</flatInteger>" }
+
+        XCTAssertEqual(try deserialize("<TestShape>\(wrapped("2"))</TestShape>").integerList, [1, 2])
+        XCTAssertEqual(try deserialize("<TestShape>\(flattened("2"))</TestShape>").flattenedIntegerList, [1, 2])
+        for list in [wrapped("x"), flattened("x")] {
+            XCTAssertThrowsError(try deserialize("<TestShape>\(list)</TestShape>"), list)
+            XCTAssertThrowsError(try deserialize("<TestShape><nested>\(list)</nested></TestShape>"), list)
+        }
+    }
+
+    func test_invalidValues_itThrowsForAnInvalidMapValue() throws {
+        func wrapped(_ value: String) -> String {
+            "<integerMap><entry><key>a</key><value>\(value)</value></entry></integerMap>"
+        }
+        func flattened(_ value: String) -> String {
+            "<flatIntegerMap><key>a</key><value>\(value)</value></flatIntegerMap>"
+        }
+
+        XCTAssertEqual(try deserialize("<TestShape>\(wrapped("1"))</TestShape>").integerMap, ["a": 1])
+        XCTAssertEqual(try deserialize("<TestShape>\(flattened("1"))</TestShape>").flattenedIntegerMap, ["a": 1])
+        for map in [wrapped("x"), flattened("x")] {
+            XCTAssertThrowsError(try deserialize("<TestShape>\(map)</TestShape>"), map)
+            XCTAssertThrowsError(try deserialize("<TestShape><nested>\(map)</nested></TestShape>"), map)
+        }
+    }
+
+    func test_invalidValues_itThrowsForAnInvalidUnionMember() {
+        XCTAssertThrowsError(try deserialize("<TestShape><union><integer>x</integer></union></TestShape>"))
+    }
+
+    func test_invalidValues_itThrowsWhenTheXMLIsNotWellFormed() {
+        XCTAssertThrowsError(try deserialize("<TestShape><integer>x</TestShape>"))
+        XCTAssertThrowsError(try deserialize("<TestShape><integer>x</integer>"))
     }
 
     // MARK: - Structures
@@ -628,13 +719,18 @@ private func listSchema(
     )
 }
 
-private func mapSchema(_ name: String, keyTraits: [any Trait] = [], valueTraits: [any Trait] = []) -> Schema {
+private func mapSchema(
+    _ name: String,
+    keyTraits: [any Trait] = [],
+    valueTraits: [any Trait] = [],
+    _ value: @Sendable @escaping @autoclosure () -> Schema = Prelude.stringSchema
+) -> Schema {
     Schema(
         id: .init("test", name),
         type: .map,
         members: [
             member(name, "key", 0, containerType: .map, traits: keyTraits, Prelude.stringSchema),
-            member(name, "value", 1, containerType: .map, traits: valueTraits, Prelude.stringSchema),
+            member(name, "value", 1, containerType: .map, traits: valueTraits, value()),
         ]
     )
 }
@@ -644,7 +740,9 @@ private enum Schemas {
     static let itemList = listSchema("ItemList", memberTraits: [trait(XMLNameTrait.self, "item")], Prelude.stringSchema)
     static let nestedList = listSchema("NestedList", stringList)
     static let structList = listSchema("StructList", TestShape.schema)
+    static let integerList = listSchema("IntegerList", Prelude.integerSchema)
     static let stringMap = mapSchema("StringMap")
+    static let integerMap = mapSchema("IntegerMap", Prelude.integerSchema)
     static let renamedMap = mapSchema(
         "RenamedMap", keyTraits: [trait(XMLNameTrait.self, "K")], valueTraits: [trait(XMLNameTrait.self, "V")]
     )
@@ -699,6 +797,12 @@ private struct TestShape: DeserializableStruct {
     var required: String?
     var versions: [TestShape]?
     var deleteMarkers: [TestShape]?
+    var integerList: [Int32]?
+    var flattenedIntegerList: [Int32]?
+    var integerMap: [String: Int32]?
+    var flattenedIntegerMap: [String: Int32]?
+    var integerAttribute: Int32?
+    var requiredInteger: Int32?
 
     /// Breaks the recursion of `TestShape` containing itself.
     final class Box: Sendable {
@@ -756,6 +860,24 @@ private struct TestShape: DeserializableStruct {
                 [trait(XMLFlattenedTrait.self), trait(XMLNameTrait.self, "DeleteMarker")],
                 { Schemas.structList }
             ),
+            ("integerList", [], { Schemas.integerList }),
+            (
+                "flattenedIntegerList",
+                [trait(XMLFlattenedTrait.self), trait(XMLNameTrait.self, "flatInteger")],
+                { Schemas.integerList }
+            ),
+            ("integerMap", [], { Schemas.integerMap }),
+            (
+                "flattenedIntegerMap",
+                [trait(XMLFlattenedTrait.self), trait(XMLNameTrait.self, "flatIntegerMap")],
+                { Schemas.integerMap }
+            ),
+            (
+                "integerAttribute",
+                [trait(XMLAttributeTrait.self), trait(XMLNameTrait.self, "count")],
+                { Prelude.integerSchema }
+            ),
+            ("requiredInteger", [trait(RequiredTrait.self)], { Prelude.integerSchema }),
         ]
         return Schema(
             id: .init("test", name),
@@ -839,6 +961,16 @@ private struct TestShape: DeserializableStruct {
             try deserializer.readStruct(memberSchema, &value)
             union = value
         case 27: required = try deserializer.readString(memberSchema)
+        case 31, 32:
+            let itemSchema = memberSchema.target!.member
+            let value = try deserializer.readList(memberSchema) { try $0.readInteger(itemSchema) }
+            if memberSchema.index == 31 { integerList = value } else { flattenedIntegerList = value }
+        case 33, 34:
+            let valueSchema = memberSchema.target!.value
+            let value = try deserializer.readMap(memberSchema) { try $0.readInteger(valueSchema) }
+            if memberSchema.index == 33 { integerMap = value } else { flattenedIntegerMap = value }
+        case 35: integerAttribute = try deserializer.readInteger(memberSchema)
+        case 36: requiredInteger = try deserializer.readInteger(memberSchema)
         default: break
         }
     }

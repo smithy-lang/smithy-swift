@@ -38,7 +38,9 @@ import struct SmithyTimestamps.TimestampFormatter
 /// members carrying the `httpHeader` trait are deserialized; all other members are left untouched
 /// so that the deserializer for another binding may fill them.
 ///
-/// A member whose header is absent from the response is left unset.
+/// A member whose header is absent from the response is left unset.  So is a boolean, number, or timestamp
+/// member whose header isn't a valid value for its type, so that one bad header doesn't fail the whole
+/// response.  Such a value in a list throws.
 ///
 /// Only string, boolean, timestamp, numbers, and lists of those types may be bound to a header;
 /// reading any other type throws an error.
@@ -62,6 +64,9 @@ public final class HTTPHeaderDeserializer: ShapeDeserializer {
 
     private let value: Value
 
+    /// `true` once this deserializer has thrown because its header isn't a valid value for the type being read.
+    private var hasInvalidValue = false
+
     /// Creates a deserializer that reads structure members from the passed headers.
     /// - Parameter headers: The headers of the response being deserialized.
     public init(headers: Headers) {
@@ -79,7 +84,12 @@ public final class HTTPHeaderDeserializer: ShapeDeserializer {
         for memberSchema in schema.members {
             guard let name = memberSchema.getTrait(HTTPHeaderTrait.self)?.name else { continue }
             guard let headerValues = headers.values(for: name) else { continue }
-            try value.deserializeMember(memberSchema, Self(.header(headerValues)))
+            let deserializer = Self(.header(headerValues))
+            do {
+                try value.deserializeMember(memberSchema, deserializer)
+            } catch where deserializer.hasInvalidValue {
+                continue
+            }
         }
     }
 
@@ -106,7 +116,7 @@ public final class HTTPHeaderDeserializer: ShapeDeserializer {
 
     public func readBoolean(_ schema: Schema) throws -> Bool {
         let string = try string()
-        guard let boolean = Bool(string) else { throw Self.notA("boolean", string, schema) }
+        guard let boolean = Bool(string) else { throw invalidValue("boolean", string, schema) }
         return boolean
     }
 
@@ -127,7 +137,10 @@ public final class HTTPHeaderDeserializer: ShapeDeserializer {
     }
 
     public func readLong(_ schema: Schema) throws -> Int64 {
-        try integer(schema)
+        let long: Int64 = try integer(schema)
+        // Generated code stores a long in an Int, which is 32 bits wide on some watchOS devices.
+        guard Int(exactly: long) != nil else { throw invalidValue("Int", "\(long)", schema) }
+        return long
     }
 
     public func readFloat(_ schema: Schema) throws -> Float {
@@ -140,13 +153,13 @@ public final class HTTPHeaderDeserializer: ShapeDeserializer {
 
     public func readBigInteger(_ schema: Schema) throws -> BigInteger {
         let string = try string()
-        guard let bigInteger = try? BigInteger(string) else { throw Self.notA("BigInteger", string, schema) }
+        guard let bigInteger = try? BigInteger(string) else { throw invalidValue("BigInteger", string, schema) }
         return bigInteger
     }
 
     public func readBigDecimal(_ schema: Schema) throws -> BigDecimal {
         let string = try string()
-        guard let bigDecimal = try? BigDecimal(string) else { throw Self.notA("BigDecimal", string, schema) }
+        guard let bigDecimal = try? BigDecimal(string) else { throw invalidValue("BigDecimal", string, schema) }
         return bigDecimal
     }
 
@@ -168,7 +181,7 @@ public final class HTTPHeaderDeserializer: ShapeDeserializer {
         let string = try string()
         let format = Self.timestampFormat(for: schema)
         guard let timestamp = TimestampFormatter(format: format).date(from: string) else {
-            throw Self.notA("\(format) timestamp", string, schema)
+            throw invalidValue("\(format) timestamp", string, schema)
         }
         return timestamp
     }
@@ -203,7 +216,7 @@ public final class HTTPHeaderDeserializer: ShapeDeserializer {
 
     private func integer<I: FixedWidthInteger>(_ schema: Schema) throws -> I {
         let string = try string()
-        guard let integer = I(string) else { throw Self.notA("\(I.self)", string, schema) }
+        guard let integer = I(string) else { throw invalidValue("\(I.self)", string, schema) }
         return integer
     }
 
@@ -216,9 +229,15 @@ public final class HTTPHeaderDeserializer: ShapeDeserializer {
         case "Infinity": return F.infinity
         case "-Infinity": return -F.infinity
         default:
-            guard let floatingPoint = F(string) else { throw Self.notA("\(F.self)", string, schema) }
+            guard let floatingPoint = F(string) else { throw invalidValue("\(F.self)", string, schema) }
             return floatingPoint
         }
+    }
+
+    /// Records that the header being read isn't a valid value, and returns the error to throw.
+    private func invalidValue(_ type: String, _ value: String, _ schema: Schema) -> SerializerError {
+        hasInvalidValue = true
+        return Self.notA(type, value, schema)
     }
 
     private static func notA(_ type: String, _ value: String, _ schema: Schema) -> SerializerError {
