@@ -336,10 +336,10 @@ public final class Serializer: ShapeSerializer {
         let serializer = Serializer(usesJSONNameTrait: false)
         try serializer.writeString(Smithy.Prelude.stringSchema, name)
 
-        // Get the data, append a colon (UTF-8 58) to the end, and create a new array
-        // to trim extra capacity and flatten.
-        var data = serializer._data
-        data.append(Self.colon)
-        return [UInt8](data)
+        // Append a colon to the end, then copy the bytes to a new array that is only as large as needed.
+        // The copy is made from a buffer pointer because creating an array from another array doesn't
+        // copy; the key would share, and keep alive, the serializer's much larger buffer.
+        serializer._data.append(Self.colon)
+        return serializer._data.withUnsafeBufferPointer { [UInt8]($0) }
     }
 }
