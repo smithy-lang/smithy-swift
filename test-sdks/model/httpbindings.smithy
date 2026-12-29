@@ -14,6 +14,7 @@ service HTTPBindings {
         ScalarQueryAndQueryParams
         LiteralQuery
         VerbatimLiteralQuery
+        RequiredQuery
         HeaderAndPrefixHeaders
         AllBoundResponseMembers
     ]
@@ -106,6 +107,30 @@ operation VerbatimLiteralQuery {
 structure VerbatimLiteralQueryInput {
     @httpHeader("X-A")
     a: String
+}
+
+// Required scalar & list `@httpQuery` bindings alongside an optional one, so that a request missing a
+// required query item can be shown to fail.  The `@httpQueryParams` map can supply the same names, but
+// that does not give the required members a value.
+@http(method: "PUT", uri: "/RequiredQuery")
+operation RequiredQuery {
+    input: RequiredQueryInput
+}
+
+structure RequiredQueryInput {
+    @httpQuery("Key")
+    @required
+    key: String
+
+    @httpQuery("Optional")
+    optional: String
+
+    @httpQueryParams
+    params: StringMap
+
+    @httpQuery("Word")
+    @required
+    words: StringList
 }
 
 // An `@httpPrefixHeaders` map alongside an `@httpHeader` binding, so that the merge of explicit

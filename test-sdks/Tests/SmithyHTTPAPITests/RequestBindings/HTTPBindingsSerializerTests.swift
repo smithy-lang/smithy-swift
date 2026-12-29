@@ -195,6 +195,65 @@ final class HTTPBindingsSerializerTests: XCTestCase {
         ])
     }
 
+    // MARK: - Required query members
+
+    // Only the required members need a value; an optional one may be left out.
+    func test_requiredQuery_withAllRequiredValues_serializes() throws {
+        let operation = HTTPBindingsClient.requiredQueryOperation
+        let input = RequiredQueryInput(key: "k", words: ["a", "b"])
+
+        let subject = try HTTPBindingsSerializer(codec: TestCodec(), operation: operation)
+        try input.serialize(subject)
+
+        XCTAssertEqual(subject.queryItems, [
+            URIQueryItem(name: "Key", value: "k"),
+            URIQueryItem(name: "Word", value: "a"),
+            URIQueryItem(name: "Word", value: "b"),
+        ])
+    }
+
+    // Empty values are still values.  An empty list adds no query items, but it is not missing.
+    func test_requiredQuery_withEmptyValues_serializes() throws {
+        let operation = HTTPBindingsClient.requiredQueryOperation
+        let input = RequiredQueryInput(key: "", words: [])
+
+        let subject = try HTTPBindingsSerializer(codec: TestCodec(), operation: operation)
+        try input.serialize(subject)
+
+        XCTAssertEqual(subject.queryItems, [URIQueryItem(name: "Key", value: "")])
+    }
+
+    // A required query member that is not set fails the request instead of being left out of it, even
+    // when the other members are set.  The error names the member that is missing.
+    func test_requiredQuery_withMissingValue_throws() throws {
+        let operation = HTTPBindingsClient.requiredQueryOperation
+        let cases: [(missing: String, input: RequiredQueryInput)] = [
+            ("key", RequiredQueryInput(optional: "o", words: ["a"])),
+            ("words", RequiredQueryInput(key: "k", optional: "o")),
+        ]
+
+        for (missing, input) in cases {
+            let subject = try HTTPBindingsSerializer(codec: TestCodec(), operation: operation)
+
+            XCTAssertThrowsError(try input.serialize(subject)) { error in
+                XCTAssertTrue(error is SerializerError, "\(error)")
+                XCTAssertTrue("\(error)".contains("RequiredQueryInput$\(missing) "), "\(error)")
+            }
+        }
+    }
+
+    // An `@httpQueryParams` entry with the same name does not stand in for a required member.
+    func test_requiredQuery_withValueOnlyInQueryParams_throws() throws {
+        let operation = HTTPBindingsClient.requiredQueryOperation
+        let input = RequiredQueryInput(params: ["Key": "k"], words: ["a"])
+
+        let subject = try HTTPBindingsSerializer(codec: TestCodec(), operation: operation)
+
+        XCTAssertThrowsError(try input.serialize(subject)) { error in
+            XCTAssertTrue(error is SerializerError, "\(error)")
+        }
+    }
+
     // MARK: - URI
 
     // An operation with no literal query string in its URI produces no query items of its own.
