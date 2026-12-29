@@ -10,8 +10,6 @@ import struct Foundation.Date
 import struct Smithy.BigDecimal
 import struct Smithy.BigInteger
 @_spi(SchemaBasedSerde)
-import enum Smithy.Prelude
-@_spi(SchemaBasedSerde)
 import class Smithy.Schema
 import enum Smithy.ShapeType
 @_spi(SchemaBasedSerde)
@@ -31,7 +29,7 @@ public final class Serializer: ShapeSerializer {
     private static let formFeed: UInt8 = 12
     private static let cr: UInt8 = 13
     private static let doubleQuote: UInt8 = 34
-    static let comma: UInt8 = 44
+    private static let comma: UInt8 = 44
     private static let minus: UInt8 = 45
     private static let zero: UInt8 = 48
     private static let colon: UInt8 = 58
@@ -416,47 +414,47 @@ public final class Serializer: ShapeSerializer {
             return
         }
 
-        // Use the stored key if this is a member of the structure being written.  It starts with a comma.
+        // Use the stored keys if this is a member of the structure being written.  Otherwise the member is
+        // being written on its own, so create its keys.
         let index = schema.index
         if let members = _currentKeys?.members, members.indices.contains(index),
            members[index].schemaID == ObjectIdentifier(schema) {
-            let key = usesJSONNameTrait ? members[index].jsonName : members[index].memberName
-            key.withUnsafeBufferPointer { bytes in
-                _data.append(contentsOf: needsComma ? bytes : UnsafeBufferPointer(rebasing: bytes.dropFirst()))
-            }
-            return
-        }
-
-        // Otherwise the member is being written on its own, so get the key from its own schema.
-        if needsComma { _data.append(Self.comma) }
-        let name = if usesJSONNameTrait {
-            try schema.getOrCreateExtension(JSONNameExtension.self).name
+            append(key: usesJSONNameTrait ? members[index].jsonName : members[index].memberName, needsComma)
         } else {
-            try schema.getOrCreateExtension(MemberNameExtension.self).name
+            let keys = try StructureKeysExtension.MemberKeys(member: schema)
+            append(key: usesJSONNameTrait ? keys.jsonName : keys.memberName, needsComma)
         }
-        guard let name else { return }
-        _data.append(contentsOf: name)
+    }
+
+    /// Appends a key from ``StructureKeysExtension``, leaving out its leading comma if not needed.
+    @inline(__always)
+    private func append(key: [UInt8], _ needsComma: Bool) {
+        key.withUnsafeBufferPointer { bytes in
+            _data.append(contentsOf: needsComma ? bytes : UnsafeBufferPointer(rebasing: bytes.dropFirst()))
+        }
     }
 
     static let digits: [UInt8] = "0123456789abcdef".compactMap { $0.asciiValue }
 
     /// Encodes the passed name as the UTF-8 bytes for a JSON object key.
     ///
-    /// The returned bytes include the enclosing double-quotes and a trailing colon, and any
-    /// characters requiring escaping in JSON have been escaped.  Used by the schema extensions
-    /// that cache a member's serialized key; see ``MemberNameExtension`` & ``JSONNameExtension``.
-    /// - Parameter name: The key name to be encoded.
+    /// The returned bytes include a leading comma, the enclosing double-quotes and a trailing colon, and
+    /// any characters requiring escaping in JSON have been escaped.  Used to create the keys that are
+    /// stored in ``StructureKeysExtension``.
+    /// - Parameter name: The key name to be encoded.  If `nil`, only the comma is returned.
     /// - Returns: The UTF-8 bytes for the JSON representation of the key.
-    static func writeKey(name: String) throws -> [UInt8] {
-        // Create a Serializer & use it to write the key to a JSON string,
-        // surrounded by double quotes.
-        let serializer = Serializer(usesJSONNameTrait: false)
-        try serializer.writeString(Smithy.Prelude.stringSchema, name)
+    static func writeKey(name: String?) throws -> [UInt8] {
+        guard let name else { return [comma] }
 
-        // Append a colon to the end, then copy the bytes to a new array that is only as large as needed.
-        // The copy is made from a buffer pointer because creating an array from another array doesn't
-        // copy; the key would share, and keep alive, the serializer's much larger buffer.
-        serializer._data.append(Self.colon)
+        // Create a Serializer & use it to write the key to a JSON string, surrounded by double quotes.
+        let serializer = Serializer(usesJSONNameTrait: false)
+        serializer._data.append(comma)
+        serializer.append(string: name)
+        serializer._data.append(colon)
+
+        // Copy the bytes to a new array that is only as large as needed.  The copy is made from a buffer
+        // pointer because creating an array from another array doesn't copy; the key would share, and
+        // keep alive, the serializer's much larger buffer.
         return serializer._data.withUnsafeBufferPointer { [UInt8]($0) }
     }
 }
