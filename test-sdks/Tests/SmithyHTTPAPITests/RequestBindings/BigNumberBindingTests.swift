@@ -52,10 +52,10 @@ final class BigNumberBindingTests: XCTestCase {
         XCTAssertEqual(withScale.headerBigDecimal, try BigDecimal("1.50"))
     }
 
-    func test_header_throwsForInvalidNumbers() throws {
-        XCTAssertThrowsError(try deserialize(["X-Big-Integer": "1.5"]))
-        XCTAssertThrowsError(try deserialize(["X-Big-Integer": "abc"]))
-        XCTAssertThrowsError(try deserialize(["X-Big-Decimal": "abc"]))
+    func test_header_leavesMembersUnsetForInvalidNumbers() throws {
+        XCTAssertNil(try deserialize(["X-Big-Integer": "1.5"]).headerBigInteger)
+        XCTAssertNil(try deserialize(["X-Big-Integer": "abc"]).headerBigInteger)
+        XCTAssertNil(try deserialize(["X-Big-Decimal": "abc"]).headerBigDecimal)
     }
 
     // MARK: - Query

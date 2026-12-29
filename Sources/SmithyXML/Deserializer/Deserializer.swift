@@ -44,6 +44,10 @@ import protocol SmithySerialization.ShapeDeserializer
 /// - A scalar is the text of an element or the value of an attribute.  Timestamps are `date-time` unless the
 ///   `timestampFormat` trait says otherwise, and blobs are base64-encoded.
 ///
+/// A structure member whose text isn't a valid value for its type, i.e. `<Count></Count>` for an integer, is
+/// left as it was: unset, or the zero/false/empty value for a `@required` member.  One bad value doesn't fail
+/// the whole response.  Such text in a list, map, or union, and XML that is not well-formed, throw.
+///
 /// The elements of a flattened list or map need not be adjacent.  Each run of adjacent elements is passed to
 /// the structure's `deserializeMember` separately, and the list or map read from each run includes the items
 /// or entries of the runs before it, so the last value the member is set to is complete.
@@ -93,6 +97,11 @@ public final class Deserializer: ShapeDeserializer {
 
     /// `true` once the content of this deserializer's elements has been read through the end.
     private var isFinished = false
+
+    /// `true` once this deserializer has thrown because its text isn't a valid value for the type being read.
+    ///
+    /// The text has been read through its end, so the rest of the XML may still be read.
+    private var hasInvalidValue = false
 
     /// Creates a deserializer that reads the root element of the passed XML.
     ///
@@ -188,7 +197,8 @@ public final class Deserializer: ShapeDeserializer {
 
         for (name, member) in lookup.attributeMembers {
             guard let attribute = attributes.first(where: { $0.name == name }) else { continue }
-            try value.deserializeMember(member, Deserializer(reader: reader, position: .attribute(attribute.value)))
+            let child = Deserializer(reader: reader, position: .attribute(attribute.value))
+            try Self.readMember(member, of: structureSchema, from: child, into: &value)
         }
 
         // The collections read so far for flattened members, by member index.
@@ -204,9 +214,26 @@ public final class Deserializer: ShapeDeserializer {
                 position = .element(name: name, attributes: attributes)
             }
             let child = Deserializer(reader: reader, position: position)
-            try value.deserializeMember(member.schema, child)
+            try Self.readMember(member.schema, of: structureSchema, from: child, into: &value)
             try child.finish()
             return true
+        }
+    }
+
+    /// Reads a structure or union member with `deserializer`.
+    ///
+    /// A structure member whose text isn't a valid value is skipped.  A union member isn't, since a union
+    /// without a value would be read as an unknown member.
+    private static func readMember<T: DeserializableStruct>(
+        _ member: Schema,
+        of container: Schema,
+        from deserializer: Deserializer,
+        into value: inout T
+    ) throws {
+        do {
+            try value.deserializeMember(member, deserializer)
+        } catch where deserializer.hasInvalidValue && container.type != .union {
+            return
         }
     }
 
@@ -271,7 +298,7 @@ public final class Deserializer: ShapeDeserializer {
         switch try trimmedText(schema) {
         case "true": return true
         case "false": return false
-        case let text: throw SerializerError("\(schema.id): \"\(text)\" is not a boolean")
+        case let text: throw invalidValue("\(schema.id): \"\(text)\" is not a boolean")
         }
     }
 
@@ -279,7 +306,7 @@ public final class Deserializer: ShapeDeserializer {
         // Whitespace is allowed anywhere in the text (i.e. line breaks), but any other non-base64 character is an error.
         let base64 = try textBytes(schema).filter { !isXMLWhitespace($0) }
         guard let data = Data(base64Encoded: Data(base64)) else {
-            throw SerializerError("\(schema.id): text is not valid base64")
+            throw invalidValue("\(schema.id): text is not valid base64")
         }
         return data
     }
@@ -297,7 +324,10 @@ public final class Deserializer: ShapeDeserializer {
     }
 
     public func readLong(_ schema: Schema) throws -> Int64 {
-        try integer(schema)
+        let long: Int64 = try integer(schema)
+        // Generated code stores a long in an Int, which is 32 bits wide on some watchOS devices.
+        guard Int(exactly: long) != nil else { throw invalidValue("\(schema.id): \(long) does not fit into Int") }
+        return long
     }
 
     public func readFloat(_ schema: Schema) throws -> Float {
@@ -313,7 +343,7 @@ public final class Deserializer: ShapeDeserializer {
         do {
             return try BigInteger(text)
         } catch {
-            throw SerializerError("\(schema.id): \"\(text)\" is not a valid BigInteger")
+            throw invalidValue("\(schema.id): \"\(text)\" is not a valid BigInteger")
         }
     }
 
@@ -322,7 +352,7 @@ public final class Deserializer: ShapeDeserializer {
         do {
             return try BigDecimal(text)
         } catch {
-            throw SerializerError("\(schema.id): \"\(text)\" is not a valid BigDecimal")
+            throw invalidValue("\(schema.id): \"\(text)\" is not a valid BigDecimal")
         }
     }
 
@@ -340,12 +370,12 @@ public final class Deserializer: ShapeDeserializer {
         switch format {
         case .epochSeconds:
             guard let seconds: Double = Self.finiteFloatingPoint(text) else {
-                throw SerializerError("\(schema.id): \"\(text)\" is not a valid epoch-seconds timestamp")
+                throw invalidValue("\(schema.id): \"\(text)\" is not a valid epoch-seconds timestamp")
             }
             return Date(timeIntervalSince1970: seconds)
         case .dateTime, .httpDate:
             guard let date = TimestampFormatter(format: format).date(from: text) else {
-                throw SerializerError("\(schema.id): \"\(text)\" is not a valid \(format) timestamp")
+                throw invalidValue("\(schema.id): \"\(text)\" is not a valid \(format) timestamp")
             }
             return date
         }
@@ -516,10 +546,16 @@ public final class Deserializer: ShapeDeserializer {
         return String(decoding: try textBytes(schema).trimmingXMLWhitespace, as: UTF8.self)
     }
 
+    /// Records that the text being read isn't a valid value, and returns the error to throw.
+    private func invalidValue(_ message: String) -> SerializerError {
+        hasInvalidValue = true
+        return SerializerError(message)
+    }
+
     private func integer<T: FixedWidthInteger>(_ schema: Schema) throws -> T {
         let text = try trimmedText(schema)
         guard let value = T(text) else {
-            throw SerializerError("\(schema.id): \"\(text)\" is not a valid \(T.self)")
+            throw invalidValue("\(schema.id): \"\(text)\" is not a valid \(T.self)")
         }
         return value
     }
@@ -532,7 +568,7 @@ public final class Deserializer: ShapeDeserializer {
         case "-Infinity": return -.infinity
         default:
             guard let value: T = Self.finiteFloatingPoint(text) else {
-                throw SerializerError("\(schema.id): \"\(text)\" is not a valid \(T.self)")
+                throw invalidValue("\(schema.id): \"\(text)\" is not a valid \(T.self)")
             }
             return value
         }

@@ -35,8 +35,8 @@ final class HTTPHeaderDeserializerTests: XCTestCase {
         XCTAssertEqual(output.flag, false)
     }
 
-    func test_boolean_throwsWhenHeaderIsNotABoolean() throws {
-        XCTAssertThrowsError(try deserialize(BooleanHTTPHeaderOutput.self, ["X-Flag": "yes"]))
+    func test_boolean_isLeftUnsetWhenHeaderIsNotABoolean() throws {
+        XCTAssertNil(try deserialize(BooleanHTTPHeaderOutput.self, ["X-Flag": "yes"]).flag)
     }
 
     // MARK: - numeric HTTP header
@@ -47,8 +47,8 @@ final class HTTPHeaderDeserializerTests: XCTestCase {
         XCTAssertEqual(output.value, -42)
     }
 
-    func test_byte_throwsWhenHeaderOverflowsByte() throws {
-        XCTAssertThrowsError(try deserialize(ByteHTTPHeaderOutput.self, ["X-Byte": "128"]))
+    func test_byte_isLeftUnsetWhenHeaderOverflowsByte() throws {
+        XCTAssertNil(try deserialize(ByteHTTPHeaderOutput.self, ["X-Byte": "128"]).value)
     }
 
     func test_short_deserializesShortFromHeader() throws {
@@ -69,8 +69,8 @@ final class HTTPHeaderDeserializerTests: XCTestCase {
         XCTAssertEqual(output.value, 9876543210)
     }
 
-    func test_integer_throwsWhenHeaderIsNotANumber() throws {
-        XCTAssertThrowsError(try deserialize(IntegerHTTPHeaderOutput.self, ["X-Integer": "12abc"]))
+    func test_integer_isLeftUnsetWhenHeaderIsNotANumber() throws {
+        XCTAssertNil(try deserialize(IntegerHTTPHeaderOutput.self, ["X-Integer": "12abc"]).value)
     }
 
     func test_float_deserializesFloatFromHeader() throws {
@@ -98,8 +98,8 @@ final class HTTPHeaderDeserializerTests: XCTestCase {
         XCTAssertEqual(try deserialize(DoubleHTTPHeaderOutput.self, ["X-Double": "NaN"]).value?.isNaN, true)
     }
 
-    func test_double_throwsWhenHeaderIsNotADouble() throws {
-        XCTAssertThrowsError(try deserialize(DoubleHTTPHeaderOutput.self, ["X-Double": "two"]))
+    func test_double_isLeftUnsetWhenHeaderIsNotADouble() throws {
+        XCTAssertNil(try deserialize(DoubleHTTPHeaderOutput.self, ["X-Double": "two"]).value)
     }
 
     // MARK: - string HTTP header
@@ -191,10 +191,10 @@ final class HTTPHeaderDeserializerTests: XCTestCase {
         XCTAssertEqual(output.moment, date("2026-07-09T21:43:14.762Z"))
     }
 
-    func test_timestamp_throwsWhenHeaderIsNotInTheExpectedFormat() throws {
+    func test_timestamp_isLeftUnsetWhenHeaderIsNotInTheExpectedFormat() throws {
         // A date-time value does not parse as the http-date format that this member defaults to.
-        XCTAssertThrowsError(
-            try deserialize(TimestampHTTPHeaderOutput.self, ["X-Moment": "2026-07-09T21:43:14.762Z"])
+        XCTAssertNil(
+            try deserialize(TimestampHTTPHeaderOutput.self, ["X-Moment": "2026-07-09T21:43:14.762Z"]).moment
         )
     }
 
@@ -258,6 +258,10 @@ final class HTTPHeaderDeserializerTests: XCTestCase {
         let output = try deserialize(IntegerListHTTPHeaderOutput.self, ["X-Number": "1,-2,3"])
 
         XCTAssertEqual(output.numbers, [1, -2, 3])
+    }
+
+    func test_list_throwsWhenAnElementIsNotANumber() throws {
+        XCTAssertThrowsError(try deserialize(IntegerListHTTPHeaderOutput.self, ["X-Number": "1,x,3"]))
     }
 
     func test_list_throwsWhenAQuotedElementIsUnclosed() throws {
@@ -360,6 +364,15 @@ final class HTTPHeaderDeserializerTests: XCTestCase {
 
         XCTAssertEqual(output.key, "abc")
         XCTAssertEqual(output.count, 5)
+    }
+
+    func test_invalidHeaderLeavesOnlyItsOwnMemberUnset() throws {
+        for count in ["", "abc", "1.5"] {
+            let output = try deserialize(MultipleHTTPHeaderOutput.self, ["X-Key": "abc", "X-Count": count])
+
+            XCTAssertEqual(output.key, "abc")
+            XCTAssertNil(output.count, count)
+        }
     }
 
     func test_absentHeaderLeavesItsMemberUnset() throws {
