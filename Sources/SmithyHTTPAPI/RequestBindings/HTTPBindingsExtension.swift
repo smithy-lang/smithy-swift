@@ -20,6 +20,8 @@ import class Smithy.HTTPQueryTrait
 @_spi(SchemaBasedSerde)
 import class Smithy.HTTPResponseCodeTrait
 @_spi(SchemaBasedSerde)
+import class Smithy.RequiredTrait
+@_spi(SchemaBasedSerde)
 import class Smithy.Schema
 @_spi(SchemaBasedSerde)
 import protocol Smithy.SchemaExtension
@@ -46,6 +48,9 @@ public final class HTTPBindingsExtension: SchemaExtension {
     public let hasQueryParamsBinding: Bool
     public let hasPayloadBinding: Bool
     public let hasBodyBinding: Bool
+
+    /// The `@httpQuery` members that are `@required`.  A request is not sent unless each has a value.
+    public let requiredQueryMembers: [Schema]
 
     public required init(schema: Schema) throws {
         var payloadType: ShapeType?
@@ -77,6 +82,9 @@ public final class HTTPBindingsExtension: SchemaExtension {
         self.hasQueryParamsBinding = self.bindings.contains { $0 == .queryParams }
         self.hasPayloadBinding = self.bindings.contains { $0 == .payload }
         self.hasBodyBinding = self.bindings.contains { $0 == .body }
+        self.requiredQueryMembers = zip(schema.members, self.bindings)
+            .filter { member, binding in binding == .query && member.hasTrait(RequiredTrait.self) }
+            .map { member, _ in member }
     }
 
 }

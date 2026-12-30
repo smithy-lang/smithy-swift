@@ -18,6 +18,7 @@ import class Smithy.TimestampFormatTrait
 import struct Smithy.URIQueryItem
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.SerializableStruct
+import struct SmithySerialization.SerializerError
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.ShapeSerializer
 @_spi(SmithyTimestamps)
@@ -35,7 +36,31 @@ public final class HTTPQuerySerializer: ShapeSerializer {
     /// serialized, or `nil` if a list is not being serialized.
     private var listName: String?
 
-    public init() {}
+    /// The required members that have not been written yet.
+    private var unwrittenRequiredMembers: [Schema]
+
+    /// Creates a query serializer.
+    /// - Parameter requiredMembers: The members that ``checkRequiredMembers()`` requires a value for.
+    public init(requiredMembers: [Schema] = []) {
+        self.unwrittenRequiredMembers = requiredMembers
+    }
+
+    /// Records that a member of the input has a value.  Called before the member is written.
+    ///
+    /// This is tracked by member and not by the names in ``queryItems``, since a member with an empty
+    /// list has a value but adds no query items.
+    func willWrite(member: Schema) {
+        guard !unwrittenRequiredMembers.isEmpty else { return }
+        unwrittenRequiredMembers.removeAll { $0.index == member.index }
+    }
+
+    /// Throws if any required member was not given a value.  Call this after the input is serialized.
+    ///
+    /// A member that is `nil` is never written, so it can only be found once the other members have been.
+    func checkRequiredMembers() throws {
+        guard let member = unwrittenRequiredMembers.first else { return }
+        throw SerializerError("Required @httpQuery member \(member.id) must have a value")
+    }
 
     public func writeStruct<S: SerializableStruct>(_ schema: Schema, _ value: S) throws {
         // no operation

@@ -59,6 +59,10 @@ public final class HTTPBindingsSerializer: NoOpByDefaultShapeSerializer {
         // selecting the right binding serializer for the job
         try value.serializeMembers(schema, self.mux)
 
+        // Without this, a request missing a required query item could be sent as a different operation
+        // that has the same method & path.
+        try mux.querySerializer?.checkRequiredMembers()
+
         // If there was no payload, serialize the body-bound members
         if !operationExtension.input.hasPayloadBinding && operationExtension.input.hasBodyBinding {
             // Wrap the structure in a proxy and serialize it
@@ -164,7 +168,8 @@ private struct RequestBindingMultiplexer: InterceptingSerializer {
         self.labelSerializer = HTTPLabelSerializer(operationExtension: operationExtension)
         self.prefixHeadersSerializer =
             bindingsExtension.hasPrefixHeadersBinding ? HTTPPrefixHeadersSerializer() : nil
-        self.querySerializer = bindingsExtension.hasQueryBinding ? HTTPQuerySerializer() : nil
+        self.querySerializer = bindingsExtension.hasQueryBinding
+            ? HTTPQuerySerializer(requiredMembers: bindingsExtension.requiredQueryMembers) : nil
         self.queryParamsSerializer = bindingsExtension.hasQueryParamsBinding ? HTTPQueryParamsSerializer() : nil
         if bindingsExtension.payloadType != nil {
             self.bodySerializer = nil
@@ -191,12 +196,18 @@ private struct RequestBindingMultiplexer: InterceptingSerializer {
         case .prefixHeaders:
             prefixHeadersSerializer ?? noOpSerializer
         case .query:
-            querySerializer ?? noOpSerializer
+            querySerializer(for: schema) ?? noOpSerializer
         case .queryParams:
             queryParamsSerializer ?? noOpSerializer
         case .responseCode, .body: // responseCode should never appear in an input
             noOpSerializer
         }
+    }
+
+    // Let the query serializer know that this member has a value, since it checks for required ones.
+    private func querySerializer(for member: Schema) -> HTTPQuerySerializer? {
+        querySerializer?.willWrite(member: member)
+        return querySerializer
     }
 
     // Return the payload if there is one, else the body.
