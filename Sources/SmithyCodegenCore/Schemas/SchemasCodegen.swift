@@ -42,44 +42,76 @@ package struct SchemasCodegen {
         // Combine shapes in order: service, operations sorted, models sorted
         let allShapes = [ctx.service] + sortedOperationShapes + sortedModelShapes
 
-        // Render each shape's schema, followed by a separate schema for each of its members, if any
+        // Render a global constant for each shape's schema.
         for shape in allShapes {
-            // First, render a schema var for the shape itself
-            try writeSchema(ctx: ctx, writer: writer, shape: shape, containerType: nil, index: nil, scope: "")
+            // If the type is not made explicit, a schema can get a "circular reference" compile error
+            // when schema target causes a reference cycle.
+            // This must be a vagary of the Swift expression type checking system
+            let declaration = try "let \(shape.schemaVarName): Smithy.Schema ="
 
-            // Then render a schema var for each of the shape's members, if any
-            let memberShapes = try memberShapes(for: shape)
-            for (index, member) in memberShapes.enumerated() {
-                try writeSchema(
-                    ctx: ctx,
-                    writer: writer,
-                    shape: member,
-                    containerType: shape.type,
-                    index: index,
-                    scope: "private "
-                )
+            let members = try memberShapes(for: shape)
+            if members.isEmpty {
+                try writeSchema(writer: writer, openWith: "\(declaration) Smithy.Schema(", shape: shape)
+            } else {
+                // A shape with members gets its schema from a function that creates the member schemas too.
+                //
+                // Member schemas aren't global constants because the time the Swift compiler takes to compile
+                // a file is quadratic in its number of globals, and most of a service's shapes are members.
+                //
+                // Each member schema is appended to an array in its own statement so that it is type-checked
+                // separately.  In-lining the members into the container's schema, or using a closure instead
+                // of a function, causes them to be type-checked together, which takes excessive time & memory
+                // for shapes with many members.
+                let functionName = try "make_\(shape.schemaVarName)"
+                writer.write("\(declaration) \(functionName)()")
+                writer.write("")
+                try writer.openBlock("private func \(functionName)() -> Smithy.Schema {", "}") { writer in
+                    writer.write("var members: [Smithy.Schema] = []")
+                    for (index, member) in members.enumerated() {
+                        try writeSchema(
+                            writer: writer,
+                            openWith: "members.append(Smithy.Schema(",
+                            closeWith: "))",
+                            shape: member,
+                            containerType: shape.type,
+                            index: index
+                        )
+                    }
+                    try writeSchema(
+                        writer: writer,
+                        openWith: "return Smithy.Schema(",
+                        shape: shape,
+                        hasMembers: true
+                    )
+                }
             }
+            // Add whitespace before the next schema
+            writer.write("")
         }
         // Get rid of last trailing whitespace
         writer.unwrite("\n")
         return writer.contents
     }
 
+    /// Writes the `Schema` initializer call for a shape.
+    /// - Parameters:
+    ///   - writer: The writer to be used.
+    ///   - openWith: The text to open the initializer call.
+    ///   - closeWith: The text to close the initializer call.
+    ///   - shape: The shape to write a schema for.
+    ///   - hasMembers: Whether the shape has members.  If so, their schemas must be in a variable named `members`.
+    ///   - containerType: The type of the shape's container, if the shape is a member.
+    ///   - index: The position of the shape in its container, if the shape is a member.
     private func writeSchema(
-        ctx: GenerationContext,
         writer: SwiftWriter,
+        openWith: String,
+        closeWith: String = ")",
         shape: Shape,
-        containerType: ShapeType?,
-        index: Int?,
-        scope: String
+        hasMembers: Bool = false,
+        containerType: ShapeType? = nil,
+        index: Int? = nil
     ) throws {
-        // Assign to a global var & open the initializer.
-        // If the type is not made explicit, a schema can get a "circular reference" compile error
-        // when schema target causes a reference cycle.
-        // This must be a vagary of the Swift expression type checking system
-
-        let varName = try shape.schemaVarName
-        try writer.openBlock("\(scope)let \(varName): Smithy.Schema = Smithy.Schema(", ")") { writer in
+        try writer.openBlock(openWith, closeWith) { writer in
 
             // Write the id: and type: params.  All schemas will have this
             writer.write("id: \(shape.id.rendered),")
@@ -103,18 +135,9 @@ package struct SchemasCodegen {
                 }
             }
 
-            // Get the members for this shape
-            let members = try memberShapes(for: shape)
-
             // If there are any members, write the members param
-            // Members are rendered to separate schema vars, and those vars are referenced here
-            // Not in-lining the member schemas reduces the expression type-checking burden at compile time
-            if !members.isEmpty {
-                try writer.openBlock("members: [", "],") { writer in
-                    for member in members {
-                        try writer.write("\(member.schemaVarName),")
-                    }
-                }
+            if hasMembers {
+                writer.write("members: members,")
             }
 
             // If this shape is a member, write the containerType: and target: param
@@ -134,8 +157,6 @@ package struct SchemasCodegen {
             // method param trailing comma.
             writer.unwrite(",")
         }
-        // Add whitespace before the next schema
-        writer.write("")
     }
 
     private func memberShapes(for shape: Shape) throws -> [MemberShape] {
