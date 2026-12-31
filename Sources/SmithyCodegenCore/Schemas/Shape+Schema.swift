@@ -55,12 +55,10 @@ private extension ShapeID {
 
     var schemaVarName: String {
         get throws {
+            // Member schemas are only referenced through their container's schema, so they aren't named.
+            guard member == nil else { throw ModelError("Member \"\(absolute)\" has no schemaVar") }
             let namespaceSymbolized = namespace.replacingOccurrences(of: ".", with: "_")
-            if let member {
-                return "member__\(namespaceSymbolized)__\(name)__\(member)"
-            } else {
-                return "schema__\(namespaceSymbolized)__\(name)"
-            }
+            return "schema__\(namespaceSymbolized)__\(name)"
         }
     }
 }
