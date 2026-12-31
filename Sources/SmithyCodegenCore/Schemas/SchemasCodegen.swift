@@ -147,6 +147,11 @@ package struct SchemasCodegen {
             ]
             members.forEach { $0.model = shape.model }
             return members
+        } else if [ShapeType.enum, .intEnum].contains(shape.type) {
+            // Enumerations are serialized using the raw value of their Swift type, so schemas for
+            // their members are never used at runtime.  Some enumerations have over a thousand
+            // members, so omitting them reduces the size & compile time of the generated schemas.
+            return []
         } else {
             // For any other type of shape, just get its members from the model.
             return try (shape as? HasMembers)?.members ?? []
