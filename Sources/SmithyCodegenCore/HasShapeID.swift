@@ -19,10 +19,13 @@ extension Array where Element: HasShapeID {
 
     /// Sorts alphabetically by shape ID to match the ordering used by Kotlin-based codegen.
     ///
-    /// The comparator on `ShapeID` implements the actual comparison logic.
+    /// Elements are ordered as they are by the comparator on `ShapeID`, but the string to be compared is
+    /// created only once per element.  The comparator creates two of them for every comparison.
     /// - Returns: An array of elements in sorted order
     func smithySorted() -> Self {
-        sorted { $0.id < $1.id }
+        map { (sortKey: $0.id.absolute.lowercased(), element: $0) }
+            .sorted { $0.sortKey < $1.sortKey }
+            .map { $0.element }
     }
 }
 
