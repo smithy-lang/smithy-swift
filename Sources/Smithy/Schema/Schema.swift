@@ -31,8 +31,8 @@ public final class Schema: Sendable {
 
     /// The member schemas for this schema, if any.
     ///
-    /// Typically only a schema of type Structure, Union, Enum, IntEnum, List or Map will have members.
-    /// For other schema types, this property is an empty array.
+    /// Typically only a schema of type Structure, Union, List, Map, Document or Operation will have members.
+    /// For other schema types, including Enum & IntEnum, this property is an empty array.
     ///
     /// When this schema is itself a Member, it returns the target's members.
     public var members: [Schema] {
@@ -62,7 +62,7 @@ public final class Schema: Sendable {
 
     /// The member name for this schema.
     ///
-    /// Only returns a name for structure & union members.  Collection & enumeration members return `nil`.
+    /// Only returns a name for structure & union members.  Collection members return `nil`.
     public var memberName: String? {
         [ShapeType.structure, .union].contains(containerType) ? id.member! : nil
     }
