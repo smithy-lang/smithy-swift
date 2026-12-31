@@ -5,9 +5,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 
-@_spi(SchemaBasedSerde)
-import class Smithy.ErrorTrait
-
 struct TypeRegistryCodegen {
 
     func generate(ctx: GenerationContext) throws -> String {

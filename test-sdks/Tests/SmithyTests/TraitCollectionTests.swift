@@ -13,33 +13,33 @@ final class TraitCollectionTests: XCTestCase {
 
     func test_init_createsTraitCollectionWithListOfTraits() throws {
         let subject: TraitCollection = [
-            InputTrait(),
-            OutputTrait(),
+            SensitiveTrait(),
+            RequiredTrait(),
             DefaultTrait("abc"),
         ]
 
-        XCTAssertEqual(subject, [DefaultTrait("abc"), InputTrait(), OutputTrait()])
+        XCTAssertEqual(subject, [DefaultTrait("abc"), SensitiveTrait(), RequiredTrait()])
     }
 
     func test_init_createsTraitCollectionWithShapeIDToNodeMapAndListOfTraitTypes() throws {
         let subject = try TraitCollection(traitDict: [
-            InputTrait.id: [:],
-            OutputTrait.id: [:],
+            SensitiveTrait.id: [:],
+            RequiredTrait.id: [:],
             DefaultTrait.id: "abc",
         ], traitTypes: [
             DefaultTrait.self,
-            OutputTrait.self,
-            InputTrait.self,
+            RequiredTrait.self,
+            SensitiveTrait.self,
         ])
 
-        XCTAssertEqual(subject, [DefaultTrait("abc"), InputTrait(), OutputTrait()])
+        XCTAssertEqual(subject, [DefaultTrait("abc"), SensitiveTrait(), RequiredTrait()])
     }
 
     func test_adding_mergesTraits() throws {
-        let original: TraitCollection = [InputTrait()]
-        let new: TraitCollection = [OutputTrait()]
+        let original: TraitCollection = [SensitiveTrait()]
+        let new: TraitCollection = [RequiredTrait()]
         let combined = original.adding(new)
 
-        XCTAssertEqual(combined, [InputTrait(), OutputTrait()])
+        XCTAssertEqual(combined, [SensitiveTrait(), RequiredTrait()])
     }
 }

@@ -5,9 +5,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 
+import enum Smithy.Node
+@_spi(SchemaBasedSerde)
+import struct Smithy.ShapeID
+@_spi(SchemaBasedSerde)
+import protocol Smithy.Trait
+@_spi(SchemaBasedSerde)
+import struct Smithy.TraitError
+@_spi(SchemaBasedSerde)
+import var Smithy.traitUniqueIndexCounter
+
 /// https://smithy.io/2.0/aws/aws-core.html#aws-api-service-trait
 @_spi(SchemaBasedSerde)
-public final class ServiceTrait: RuntimeTrait {
+public final class ServiceTrait: Trait {
     public static var id: ShapeID { .init("aws.api", "service") }
 
     public static let uniqueIndex = traitUniqueIndexCounter.getNextIndex()

@@ -12,7 +12,7 @@
 public enum Prelude {
 
     public static let unitSchema: Schema =
-        Schema(id: .init("smithy.api", "Unit"), type: .structure, traits: [UnitTypeTrait()])
+        Schema(id: .init("smithy.api", "Unit"), type: .structure)
 
     public static let booleanSchema: Schema =
         Schema(id: .init("smithy.api", "Boolean"), type: .boolean)
