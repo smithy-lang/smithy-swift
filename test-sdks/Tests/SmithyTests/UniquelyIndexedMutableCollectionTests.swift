@@ -21,25 +21,25 @@ final class UniquelyIndexedMutableCollectionTests: XCTestCase {
     }
 
     func test_init_initsWithElements() {
-        let subject = UniquelyIndexedMutableCollection([InputTrait(), OutputTrait(), DefaultTrait(789.0)])
+        let subject = UniquelyIndexedMutableCollection([SensitiveTrait(), RequiredTrait(), DefaultTrait(789.0)])
 
         XCTAssertEqual(subject.allElements.count, 3)
     }
 
     func test_get_getsElementByType() {
-        let subject = UniquelyIndexedMutableCollection([InputTrait(), OutputTrait(), DefaultTrait(789.0)])
+        let subject = UniquelyIndexedMutableCollection([SensitiveTrait(), RequiredTrait(), DefaultTrait(789.0)])
 
         XCTAssertEqual(subject.get(DefaultTrait.self), DefaultTrait(789.0))
     }
 
     func test_count_countsElements() {
         XCTAssertEqual(UniquelyIndexedMutableCollection([]).count, 0)
-        XCTAssertEqual(UniquelyIndexedMutableCollection([InputTrait(), OutputTrait(), DefaultTrait(789.0)]).count, 3)
+        XCTAssertEqual(UniquelyIndexedMutableCollection([SensitiveTrait(), RequiredTrait(), DefaultTrait(789.0)]).count, 3)
     }
 
     func test_isEmpty_isTrueOnlyWhenCollectionHasNoElements() {
         XCTAssertTrue(UniquelyIndexedMutableCollection([]).isEmpty)
-        XCTAssertFalse(UniquelyIndexedMutableCollection([InputTrait()]).isEmpty)
+        XCTAssertFalse(UniquelyIndexedMutableCollection([SensitiveTrait()]).isEmpty)
     }
 
     // MARK: - Mutable tests
@@ -79,7 +79,7 @@ final class UniquelyIndexedMutableCollectionTests: XCTestCase {
     func test_get_returnsNilForATypeNeverStored() {
         let subject = UniquelyIndexedMutableCollection([DefaultTrait(789.0)])
 
-        XCTAssertNil(subject.get(InputTrait.self))
+        XCTAssertNil(subject.get(SensitiveTrait.self))
     }
 
     func test_clear_isANoOpForATypeNeverStored() {
@@ -104,7 +104,7 @@ final class UniquelyIndexedMutableCollectionTests: XCTestCase {
             } else {
                 // A stored value must never read back as nil or as a different type.
                 XCTAssertNotNil(subject.get(DefaultTrait.self))
-                XCTAssertNil(subject.get(InputTrait.self))
+                XCTAssertNil(subject.get(SensitiveTrait.self))
             }
         }
 
@@ -118,14 +118,14 @@ final class UniquelyIndexedMutableCollectionTests: XCTestCase {
 
         DispatchQueue.concurrentPerform(iterations: 100) { iteration in
             switch iteration % 3 {
-            case 0: subject.set(InputTrait())
-            case 1: subject.set(OutputTrait())
+            case 0: subject.set(SensitiveTrait())
+            case 1: subject.set(RequiredTrait())
             default: subject.set(DefaultTrait(789.0))
             }
         }
 
-        XCTAssertNotNil(subject.get(InputTrait.self))
-        XCTAssertNotNil(subject.get(OutputTrait.self))
+        XCTAssertNotNil(subject.get(SensitiveTrait.self))
+        XCTAssertNotNil(subject.get(RequiredTrait.self))
         XCTAssertEqual(subject.get(DefaultTrait.self), DefaultTrait(789.0))
         XCTAssertEqual(subject.count, 3)
     }

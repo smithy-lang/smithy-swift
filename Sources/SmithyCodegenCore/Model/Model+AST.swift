@@ -5,8 +5,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 
-@_spi(SchemaBasedSerde)
-import class Smithy.EnumValueTrait
 import enum Smithy.Node
 @_spi(SchemaBasedSerde)
 import enum Smithy.Prelude

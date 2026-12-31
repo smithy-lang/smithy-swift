@@ -6,8 +6,6 @@
 //
 
 @_spi(SchemaBasedSerde)
-import class Smithy.ErrorTrait
-@_spi(SchemaBasedSerde)
 import class Smithy.SparseTrait
 @_spi(SchemaBasedSerde)
 import class Smithy.StreamingTrait

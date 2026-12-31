@@ -11,8 +11,15 @@ import var Smithy.allRuntimeTraitTypes
 import protocol Smithy.Trait
 
 let allCodegenTraitTypes: [any Trait.Type] = [
+    AddedDefaultTrait.self,
+    ClientOptionalTrait.self,
     DeprecatedTrait.self,
     EnumTrait.self,
+    EnumValueTrait.self,
+    ErrorTrait.self,
+    InputTrait.self,
+    OutputTrait.self,
+    ServiceTrait.self,
     UsedAsInputTrait.self,
     UsedAsOutputTrait.self,
 ]

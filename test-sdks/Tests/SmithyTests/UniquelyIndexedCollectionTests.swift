@@ -19,24 +19,24 @@ final class UniquelyIndexedCollectionTests: XCTestCase {
     }
 
     func test_init_initsWithElements() {
-        let subject = UniquelyIndexedCollection([InputTrait(), OutputTrait(), DefaultTrait(789.0)])
+        let subject = UniquelyIndexedCollection([SensitiveTrait(), RequiredTrait(), DefaultTrait(789.0)])
 
         XCTAssertEqual(subject.allElements.count, 3)
     }
 
     func test_get_getsElementByType() {
-        let subject = UniquelyIndexedCollection([InputTrait(), OutputTrait(), DefaultTrait(789.0)])
+        let subject = UniquelyIndexedCollection([SensitiveTrait(), RequiredTrait(), DefaultTrait(789.0)])
 
         XCTAssertEqual(subject.get(DefaultTrait.self), DefaultTrait(789.0))
     }
 
     func test_count_countsElements() {
         XCTAssertEqual(UniquelyIndexedCollection([]).count, 0)
-        XCTAssertEqual(UniquelyIndexedCollection([InputTrait(), OutputTrait(), DefaultTrait(789.0)]).count, 3)
+        XCTAssertEqual(UniquelyIndexedCollection([SensitiveTrait(), RequiredTrait(), DefaultTrait(789.0)]).count, 3)
     }
 
     func test_isEmpty_isTrueOnlyWhenCollectionHasNoElements() {
         XCTAssertTrue(UniquelyIndexedCollection([]).isEmpty)
-        XCTAssertFalse(UniquelyIndexedCollection([InputTrait()]).isEmpty)
+        XCTAssertFalse(UniquelyIndexedCollection([SensitiveTrait()]).isEmpty)
     }
 }
