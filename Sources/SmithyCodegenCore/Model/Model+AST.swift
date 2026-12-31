@@ -46,11 +46,20 @@ extension Model {
         // Get all of the members from the AST model, create pairs of ShapeID & MemberShape
         let idToMemberShapePairs = try astModel.shapes
             .flatMap { try Self.memberShapePairs(id: $0.key, astShape: $0.value, traitTypes: traitTypes) }
-        let memberShapes = Dictionary(uniqueKeysWithValues: idToMemberShapePairs)
+
+        // Group the member IDs by the ID of the shape that contains them, in sorted order
+        let memberIDsByContainerID = Dictionary(grouping: idToMemberShapePairs.map { $0.0 }) { memberID in
+            ShapeID(id: memberID, member: nil)
+        }.mapValues { $0.smithySorted() }
 
         // Get all of the non-members from the AST model, create pairs of ShapeID & various shape subclasses
         let idToShapePairs = try astModel.shapes.map {
-            try Self.shapePair(id: $0.key, astShape: $0.value, memberShapes: memberShapes, traitTypes: traitTypes)
+            try Self.shapePair(
+                id: $0.key,
+                astShape: $0.value,
+                memberIDsByContainerID: memberIDsByContainerID,
+                traitTypes: traitTypes
+            )
         }
 
         // Combine all shapes (member & nonmember) into one large Dict for inclusion in the model
@@ -118,11 +127,14 @@ extension Model {
     private static func shapePair(
         id: String,
         astShape: ASTShape,
-        memberShapes: [ShapeID: MemberShape],
+        memberIDsByContainerID: [ShapeID: [ShapeID]],
         traitTypes: [any Trait.Type]
     ) throws -> (ShapeID, Shape) {
         // Create the ShapeID for this shape from the AST shape's string ID.
         let shapeID = try ShapeID(id)
+
+        // Get the IDs of this shape's members, if any
+        let memberIDs = memberIDsByContainerID[shapeID] ?? []
 
         // Create model traits from the AST traits.  Creation of TraitCollection verifies that all
         // traits are valid, i.e. their initializer doesn't throw.
@@ -172,42 +184,42 @@ extension Model {
             let shape = StructureShape(
                 id: shapeID,
                 traits: traits,
-                memberIDs: memberIDs(for: shapeID, memberShapes: memberShapes)
+                memberIDs: memberIDs
             )
             return (shapeID, shape)
         case .union:
             let shape = UnionShape(
                 id: shapeID,
                 traits: traits,
-                memberIDs: memberIDs(for: shapeID, memberShapes: memberShapes)
+                memberIDs: memberIDs
             )
             return (shapeID, shape)
         case .enum:
             let shape = EnumShape(
                 id: shapeID,
                 traits: traits,
-                memberIDs: memberIDs(for: shapeID, memberShapes: memberShapes)
+                memberIDs: memberIDs
             )
             return (shapeID, shape)
         case .intEnum:
             let shape = IntEnumShape(
                 id: shapeID,
                 traits: traits,
-                memberIDs: memberIDs(for: shapeID, memberShapes: memberShapes)
+                memberIDs: memberIDs
             )
             return (shapeID, shape)
         case .list, .set:
             let shape = ListShape(
                 id: shapeID,
                 traits: traits,
-                memberIDs: memberIDs(for: shapeID, memberShapes: memberShapes)
+                memberIDs: memberIDs
             )
             return (shapeID, shape)
         case .map:
             let shape = MapShape(
                 id: shapeID,
                 traits: traits,
-                memberIDs: memberIDs(for: shapeID, memberShapes: memberShapes)
+                memberIDs: memberIDs
             )
             return (shapeID, shape)
         case .string:
@@ -218,7 +230,7 @@ extension Model {
                 let shape = EnumShape(
                     id: shapeID,
                     traits: traits,
-                    memberIDs: memberIDs(for: shapeID, memberShapes: memberShapes)
+                    memberIDs: memberIDs
                 )
                 return (shapeID, shape)
             } else {
@@ -241,13 +253,5 @@ extension Model {
             // Return the ShapeID-to-Shape pair.
             return (shapeID, shape)
         }
-    }
-
-    private static func memberIDs(for shapeID: ShapeID, memberShapes: [ShapeID: MemberShape]) -> [ShapeID] {
-        // Given all the member shapes in this model, select the ones for the passed shape ID
-        // and return their IDs in sorted order.
-        memberShapes.keys.filter {
-            $0.namespace == shapeID.namespace && $0.name == shapeID.name && $0.member != nil
-        }.sorted()
     }
 }
