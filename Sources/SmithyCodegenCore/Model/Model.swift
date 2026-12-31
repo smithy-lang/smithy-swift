@@ -24,7 +24,9 @@ public class Model {
     public let shapes: [ShapeID: Shape]
 
     /// An array of all shapes in the model, in Smithy-sorted order.
-    public let allShapesSorted: [Shape]
+    ///
+    /// Sorted on first access, since most models are only used as an intermediate step in transforming a model.
+    public private(set) lazy var allShapesSorted: [Shape] = Array(shapes.values).smithySorted()
 
     /// All trait types that are used in this model.
     ///
@@ -47,9 +49,6 @@ public class Model {
         self.metadata = metadata
         self.shapes = shapes
         self.traitTypes = traitTypes
-
-        // Sort the shapes in the dictionary & store them in an array.
-        self.allShapesSorted = Array(shapes.values).smithySorted()
 
         // self is now fully initialized.
         // Set the model on each shape to self.

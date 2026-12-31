@@ -12,7 +12,11 @@ import struct Smithy.ShapeID
 
 extension Shape {
 
-    static var prelude: [ShapeID: Shape] {[
+    /// The shapes in the Smithy prelude, keyed by their absolute ShapeID.
+    ///
+    /// This is stored because it is accessed every time a member's target is resolved.
+    /// `Shape` isn't `Sendable`, but these shapes are never modified.
+    nonisolated(unsafe) static let prelude: [ShapeID: Shape] = [
         unit.id: unit,
         boolean.id: boolean,
         string.id: string,
@@ -34,7 +38,7 @@ extension Shape {
         primitiveLong.id: primitiveLong,
         primitiveFloat.id: primitiveFloat,
         primitiveDouble.id: primitiveDouble,
-    ]}
+    ]
 
     static var bigInteger: Shape {
         let schema = Smithy.Prelude.bigIntegerSchema
