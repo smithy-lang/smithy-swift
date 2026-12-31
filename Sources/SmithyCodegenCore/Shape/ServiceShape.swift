@@ -7,8 +7,6 @@
 
 import enum Smithy.Node
 @_spi(SchemaBasedSerde)
-import class Smithy.ServiceTrait
-@_spi(SchemaBasedSerde)
 import struct Smithy.ShapeID
 @_spi(SchemaBasedSerde)
 import struct Smithy.TraitCollection

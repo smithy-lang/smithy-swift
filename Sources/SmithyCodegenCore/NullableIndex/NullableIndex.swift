@@ -6,13 +6,7 @@
 //
 
 @_spi(SchemaBasedSerde)
-import class Smithy.AddedDefaultTrait
-@_spi(SchemaBasedSerde)
-import class Smithy.ClientOptionalTrait
-@_spi(SchemaBasedSerde)
 import class Smithy.DefaultTrait
-@_spi(SchemaBasedSerde)
-import class Smithy.InputTrait
 @_spi(SchemaBasedSerde)
 import struct Smithy.ShapeID
 import enum Smithy.ShapeType
