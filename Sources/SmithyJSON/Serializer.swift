@@ -10,16 +10,12 @@ import struct Foundation.Date
 import struct Smithy.BigDecimal
 import struct Smithy.BigInteger
 @_spi(SchemaBasedSerde)
-import enum Smithy.Prelude
-@_spi(SchemaBasedSerde)
 import class Smithy.Schema
 import enum Smithy.ShapeType
 @_spi(SchemaBasedSerde)
 import class Smithy.TimestampFormatTrait
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.SerializableStruct
-@_spi(SchemaBasedSerde)
-import struct SmithySerialization.SerializerError
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.ShapeSerializer
 @_spi(SmithyTimestamps) import struct SmithyTimestamps.TimestampFormatter
@@ -34,6 +30,7 @@ public final class Serializer: ShapeSerializer {
     private static let cr: UInt8 = 13
     private static let doubleQuote: UInt8 = 34
     private static let comma: UInt8 = 44
+    private static let minus: UInt8 = 45
     private static let zero: UInt8 = 48
     private static let colon: UInt8 = 58
     private static let openingSquareBrace: UInt8 = 91
@@ -55,16 +52,32 @@ public final class Serializer: ShapeSerializer {
     private static let nan = "\"NaN\"".utf8
     private static let positiveInfinity = "\"Infinity\"".utf8
     private static let negativeInfinity = "\"-Infinity\"".utf8
+    private static let wholeNumberSuffix = ".0".utf8
 
     let usesJSONNameTrait: Bool
-    private var _data: [UInt8]
-    private var _needsComma = false
+
+    // Swift checks at runtime for overlapping access to a class's stored properties.  These properties
+    // are accessed several times for each value written, so the checks take a large part of the time
+    // needed to serialize.  They are safe to turn off because an instance is only used from one thread
+    // at a time, and no code outside this type runs while either property is being modified.
+    @exclusivity(unchecked) private var _data: [UInt8]
+    @exclusivity(unchecked) private var _needsComma = false
+
+    /// The keys for the structure or union whose members are being written.
+    private var _currentKeys: StructureKeysExtension?
+
+    /// The schema last passed to `writeStruct`, and its keys.
+    ///
+    /// Elements of a list or map all have the same schema, so this saves getting the keys from the
+    /// schema for each element.
+    private var _lastStructure: (schema: Schema, keys: StructureKeysExtension)?
 
     public init(usesJSONNameTrait: Bool) {
         self.usesJSONNameTrait = usesJSONNameTrait
-        // 64KB is reserved to allow for additions to data without requiring copy to a new buffer
+        // Most requests are small, and event streams create a serializer for every event, so start with
+        // a small buffer.  The array grows geometrically when more space is needed.
         self._data = [UInt8]()
-        self._data.reserveCapacity(65536)
+        self._data.reserveCapacity(1024)
     }
 
     public func writeStruct<S>(_ schema: Schema, _ value: S) throws where S: SerializableStruct {
@@ -75,8 +88,11 @@ public final class Serializer: ShapeSerializer {
         self._needsComma = false
         _data.append(Self.openingCurlyBrace)
 
-        // Write the members of the structure
+        // Write the members of the structure, saving the keys of any structure that contains this one
+        let savedKeys = self._currentKeys
+        self._currentKeys = try structureKeys(for: schema)
         try value.serializeMembers(schema, self)
+        self._currentKeys = savedKeys
 
         // Close the structure with '}', and restore the comma state
         _data.append(Self.closingCurlyBrace)
@@ -95,9 +111,13 @@ public final class Serializer: ShapeSerializer {
         self._needsComma = false
         _data.append(Self.openingSquareBrace)
 
-        // Write the members of the list
-        for element in value {
-            try consumer(element, self)
+        // Write the members of the list.  This method is called through a protocol so it is not specialized
+        // for the element type, and reading from a buffer is much faster than using an iterator.
+        let serializer: any ShapeSerializer = self
+        try value.withUnsafeBufferPointer { elements in
+            for index in elements.indices {
+                try consumer(elements[index], serializer)
+            }
         }
 
         // Close the list with ']', and restore the comma state
@@ -117,17 +137,24 @@ public final class Serializer: ShapeSerializer {
         self._needsComma = false
         _data.append(Self.openingCurlyBrace)
 
-        // Write the keys and members of the map
-        for (key, value) in value {
+        // Write the keys and members of the map.  This method is called through a protocol so it is not
+        // specialized for the value type, and using indices is faster than using an iterator.
+        let serializer: any ShapeSerializer = self
+        let keys = value.keys
+        let values = value.values
+        var index = value.startIndex
+        var isFirst = true
+        while index != value.endIndex {
             // Write the comma (if needed), map key and a colon
-            try writeString(schema.key, key)
+            if !isFirst { _data.append(Self.comma) }
+            isFirst = false
+            append(string: keys[index])
             _data.append(Self.colon)
 
-            // Write the map value, saving the comma state & writing without a leading comma
-            let savedNeedsComma = self._needsComma
+            // Write the map value without a leading comma
             self._needsComma = false
-            try consumer(value, self)
-            self._needsComma = savedNeedsComma
+            try consumer(values[index], serializer)
+            value.formIndex(after: &index)
         }
 
         // Close the map with '}', and restore the comma state
@@ -142,22 +169,22 @@ public final class Serializer: ShapeSerializer {
 
     public func writeByte(_ schema: Schema, _ value: Int8) throws {
         try writeCommaAndStructureKeyIfNeeded(schema)
-        _data.append(contentsOf: "\(value)".utf8)
+        append(magnitude: UInt64(value.magnitude), isNegative: value < 0)
     }
 
     public func writeShort(_ schema: Schema, _ value: Int16) throws {
         try writeCommaAndStructureKeyIfNeeded(schema)
-        _data.append(contentsOf: "\(value)".utf8)
+        append(magnitude: UInt64(value.magnitude), isNegative: value < 0)
     }
 
     public func writeInteger(_ schema: Schema, _ value: Int32) throws {
         try writeCommaAndStructureKeyIfNeeded(schema)
-        _data.append(contentsOf: "\(value)".utf8)
+        append(magnitude: UInt64(value.magnitude), isNegative: value < 0)
     }
 
     public func writeLong(_ schema: Schema, _ value: Int64) throws {
         try writeCommaAndStructureKeyIfNeeded(schema)
-        _data.append(contentsOf: "\(value)".utf8)
+        append(magnitude: UInt64(value.magnitude), isNegative: value < 0)
     }
 
     public func writeFloat(_ schema: Schema, _ value: Float) throws {
@@ -180,56 +207,7 @@ public final class Serializer: ShapeSerializer {
 
     public func writeString(_ schema: Schema, _ value: String) throws {
         try writeCommaAndStructureKeyIfNeeded(schema)
-
-        // Write the string's UTF-8 bytes, escaping the characters that the JSON spec
-        // requires us to escape.  We don't escape forward-slash because we never embed
-        // JSON in XML or use it in URLs.
-        // We iterate over UTF-8 bytes rather than Characters: a grapheme cluster such as
-        // "\r\n" is a single Character whose asciiValue collapses to one byte, which would
-        // silently drop the carriage return.  Iterating bytes also skips grapheme-cluster
-        // segmentation entirely.  UTF-8 lead & continuation bytes (>= 0x80) never require
-        // escaping, so they are copied through verbatim by the default case.
-        // Open and close the string with double quotes.
-        _data.append(Self.doubleQuote)
-        let utf8view = value.utf8
-        var copyStartIndex = utf8view.startIndex
-        for index in utf8view.indices {
-            let byte = utf8view[index]
-            if byte < 32 || byte == Self.doubleQuote || byte == Self.backslash {
-                _data.append(contentsOf: utf8view[copyStartIndex..<index])
-                copyStartIndex = utf8view.index(after: index)
-                switch byte {
-                case Self.doubleQuote:
-                    _data.append(contentsOf: [Self.backslash, Self.doubleQuote])
-                case Self.backslash:
-                    _data.append(contentsOf: [Self.backslash, Self.backslash])
-                case Self.backspace:
-                    _data.append(contentsOf: [Self.backslash, Self.b])
-                case Self.formFeed:
-                    _data.append(contentsOf: [Self.backslash, Self.f])
-                case Self.lineFeed:
-                    _data.append(contentsOf: [Self.backslash, Self.n])
-                case Self.cr:
-                    _data.append(contentsOf: [Self.backslash, Self.r])
-                case Self.tab:
-                    _data.append(contentsOf: [Self.backslash, Self.t])
-                case 0..<0x20:
-                    // Any C0 control without a short form must be \u00XX-escaped (RFC 8259)
-                    _data.append(contentsOf: [
-                        Self.backslash,
-                        Self.u,
-                        Self.zero,
-                        Self.zero,
-                        Self.digits[Int(byte >> 4)],
-                        Self.digits[Int(byte & 0x0F)],
-                    ])
-                default:
-                    break
-                }
-            }
-        }
-        _data.append(contentsOf: value.utf8[copyStartIndex..<utf8view.endIndex])
-        _data.append(Self.doubleQuote)
+        append(string: value)
     }
 
     public func writeBlob(_ schema: Schema, _ value: Data) throws {
@@ -254,11 +232,8 @@ public final class Serializer: ShapeSerializer {
             let dateTimeString = TimestampFormatter(format: timestampFormat).string(from: value)
             try writeString(schema, dateTimeString)
         case .epochSeconds:
-            let epochSecondsString = TimestampFormatter(format: .epochSeconds).string(from: value)
-            guard let epochSeconds = Double(epochSecondsString) else {
-                throw SerializerError("TimestampFormatter did not return valid seconds")
-            }
-            try writeDouble(schema, epochSeconds)
+            // Adding zero changes negative zero to zero, and has no effect on any other value
+            try writeDouble(schema, value.timeIntervalSince1970 + 0.0)
         }
     }
 
@@ -279,7 +254,10 @@ public final class Serializer: ShapeSerializer {
     // MARK: - Private methods
 
     // An implementation of Smithy's floating point encoding, usable for any Swift floating point type.
-    private func writeFloatingPoint<FP: FloatingPoint>(_ schema: Schema, _ value: FP) throws {
+    private func writeFloatingPoint<FP: BinaryFloatingPoint & CustomStringConvertible>(
+        _ schema: Schema,
+        _ value: FP
+    ) throws {
         try writeCommaAndStructureKeyIfNeeded(schema)
 
         // Write the appropriate string for .nan, .infinity, and -.infinity values
@@ -288,58 +266,195 @@ public final class Serializer: ShapeSerializer {
             _data.append(contentsOf: Self.nan)
             return
         }
-        switch value {
-        case -FP.infinity:
-            _data.append(contentsOf: Self.negativeInfinity)
-        case FP.infinity:
-            _data.append(contentsOf: Self.positiveInfinity)
-        default:
-            _data.append(contentsOf: "\(value)".utf8)
+        guard value.isFinite else {
+            _data.append(contentsOf: value < 0 ? Self.negativeInfinity : Self.positiveInfinity)
+            return
+        }
+
+        // Whole numbers are common (timestamps, for example) and are much faster to write as an integer.
+        // Below this limit, `description` always writes a whole number as its digits followed by ".0".
+        let wholeNumberLimit = FP(sign: .plus, exponent: FP.Exponent(FP.significandBitCount), significand: 1)
+        if value.magnitude < wholeNumberLimit && value == value.rounded(.towardZero) {
+            append(magnitude: UInt64(value.magnitude), isNegative: value.sign == .minus)
+            _data.append(contentsOf: Self.wholeNumberSuffix)
+        } else {
+            _data.append(contentsOf: value.description.utf8)
         }
     }
 
+    /// Appends an integer in base 10.
+    private func append(magnitude: UInt64, isNegative: Bool) {
+        // The longest value is 20 bytes: UInt64.max has 20 digits, Int64.min has 19 digits and a sign.
+        let maxLength = 20
+        withUnsafeTemporaryAllocation(of: UInt8.self, capacity: maxLength) { buffer in
+            // Digits are produced from last to first, so fill the buffer from the end
+            var start = maxLength
+            var remaining = magnitude
+            repeat {
+                let (quotient, digit) = remaining.quotientAndRemainder(dividingBy: 10)
+                start -= 1
+                buffer[start] = Self.zero + UInt8(digit)
+                remaining = quotient
+            } while remaining != 0
+            if isNegative {
+                start -= 1
+                buffer[start] = Self.minus
+            }
+            _data.append(contentsOf: UnsafeBufferPointer(rebasing: buffer[start..<maxLength]))
+        }
+    }
+
+    /// Appends a string, surrounded by double quotes.
+    ///
+    /// Escapes the characters that the JSON spec requires us to escape.  We don't escape forward-slash
+    /// because we never embed JSON in XML or use it in URLs.
+    ///
+    /// The string is handled as UTF-8 bytes rather than Characters: a grapheme cluster such as "\r\n" is a
+    /// single Character whose asciiValue collapses to one byte, which would silently drop the carriage
+    /// return.  UTF-8 lead & continuation bytes (>= 0x80) never require escaping.
+    private func append(string: String) {
+        _data.append(Self.doubleQuote)
+        var string = string
+        string.withUTF8 { utf8 in
+            // Alternate between copying a run of bytes that don't need escaping, and escaping a single byte
+            var runStart = 0
+            while true {
+                let runEnd = Self.indexOfByteToEscape(in: utf8, from: runStart)
+                if runEnd > runStart {
+                    _data.append(contentsOf: UnsafeBufferPointer(rebasing: utf8[runStart..<runEnd]))
+                }
+                guard runEnd < utf8.count else { break }
+                append(escaped: utf8[runEnd])
+                runStart = runEnd + 1
+            }
+        }
+        _data.append(Self.doubleQuote)
+    }
+
+    /// Finds the next byte that must be escaped: a control character, double quote, or backslash.
+    /// - Returns: The index of the byte, or `utf8.count` if there are no more bytes to escape.
+    private static func indexOfByteToEscape(in utf8: UnsafeBufferPointer<UInt8>, from start: Int) -> Int {
+        var index = start
+        let bytes = UnsafeRawBufferPointer(utf8)
+
+        // Test eight bytes at a time.  Each expression below sets the high bit of a byte that matches.  A
+        // match can cause a false match in a later (more significant) byte but never in an earlier one,
+        // so the lowest bit that is set always belongs to the first match.
+        let ones: UInt64 = 0x0101_0101_0101_0101
+        let highBits: UInt64 = 0x8080_8080_8080_8080
+        while index + 8 <= bytes.count {
+            let word = UInt64(littleEndian: bytes.loadUnaligned(fromByteOffset: index, as: UInt64.self))
+            let quotes = word ^ (ones &* UInt64(doubleQuote)) // bytes that match become zero
+            let backslashes = word ^ (ones &* UInt64(backslash))
+            let controlMatches = (word &- ones &* 0x20) & ~word
+            let quoteMatches = (quotes &- ones) & ~quotes
+            let backslashMatches = (backslashes &- ones) & ~backslashes
+            let matches = (controlMatches | quoteMatches | backslashMatches) & highBits
+            if matches != 0 { return index + matches.trailingZeroBitCount / 8 }
+            index += 8
+        }
+
+        // Test the remaining bytes one at a time
+        while index < bytes.count {
+            let byte = bytes[index]
+            if byte < 0x20 || byte == doubleQuote || byte == backslash { return index }
+            index += 1
+        }
+        return index
+    }
+
+    /// Appends the escape sequence for a control character, double quote, or backslash.
+    private func append(escaped byte: UInt8) {
+        _data.append(Self.backslash)
+        switch byte {
+        case Self.doubleQuote, Self.backslash:
+            _data.append(byte)
+        case Self.backspace:
+            _data.append(Self.b)
+        case Self.formFeed:
+            _data.append(Self.f)
+        case Self.lineFeed:
+            _data.append(Self.n)
+        case Self.cr:
+            _data.append(Self.r)
+        case Self.tab:
+            _data.append(Self.t)
+        default:
+            // Any C0 control without a short form must be \u00XX-escaped (RFC 8259)
+            _data.append(Self.u)
+            _data.append(Self.zero)
+            _data.append(Self.zero)
+            _data.append(Self.digits[Int(byte >> 4)])
+            _data.append(Self.digits[Int(byte & 0x0F)])
+        }
+    }
+
+    /// Gets the keys for the members of a structure or union.
+    /// - Parameter schema: The schema for the structure or union, or for a member that targets it.
+    private func structureKeys(for schema: Schema) throws -> StructureKeysExtension {
+        if let _lastStructure, _lastStructure.schema === schema { return _lastStructure.keys }
+        // Store keys on the target, so they are shared by every member that targets this structure
+        let keys = try (schema.target ?? schema).getOrCreateExtension(StructureKeysExtension.self)
+        _lastStructure = (schema, keys)
+        return keys
+    }
+
+    @inline(__always)
     private func writeCommaAndStructureKeyIfNeeded(_ schema: Schema) throws {
         // Write a comma if following another element of a structure, union, or collection.
         // needsComma is set to true after writing a comma, since all elements other than
         // the first will need a comma.
-        if self._needsComma {
-            _data.append(Self.comma)
-        }
+        let needsComma = self._needsComma
         self._needsComma = true
 
         // If this is a member of a structure or union, write the key, which includes a
         // double-quoted JSON string plus a colon.
-        // The MemberNameExtension or JSONNameExtension is used to calculate then store
-        // the key for future use.
-        guard schema.containerType == .structure || schema.containerType == .union else { return }
-        let name = if usesJSONNameTrait {
-            try schema.getOrCreateExtension(JSONNameExtension.self).name
-        } else {
-            try schema.getOrCreateExtension(MemberNameExtension.self).name
+        guard schema.containerType == .structure || schema.containerType == .union else {
+            if needsComma { _data.append(Self.comma) }
+            return
         }
-        guard let name else { return }
-        _data.append(contentsOf: name)
+
+        // Use the stored keys if this is a member of the structure being written.  Otherwise the member is
+        // being written on its own, so create its keys.
+        let index = schema.index
+        if let members = _currentKeys?.members, members.indices.contains(index),
+           members[index].schemaID == ObjectIdentifier(schema) {
+            append(key: usesJSONNameTrait ? members[index].jsonName : members[index].memberName, needsComma)
+        } else {
+            let keys = try StructureKeysExtension.MemberKeys(member: schema)
+            append(key: usesJSONNameTrait ? keys.jsonName : keys.memberName, needsComma)
+        }
+    }
+
+    /// Appends a key from ``StructureKeysExtension``, leaving out its leading comma if not needed.
+    @inline(__always)
+    private func append(key: [UInt8], _ needsComma: Bool) {
+        key.withUnsafeBufferPointer { bytes in
+            _data.append(contentsOf: needsComma ? bytes : UnsafeBufferPointer(rebasing: bytes.dropFirst()))
+        }
     }
 
     static let digits: [UInt8] = "0123456789abcdef".compactMap { $0.asciiValue }
 
     /// Encodes the passed name as the UTF-8 bytes for a JSON object key.
     ///
-    /// The returned bytes include the enclosing double-quotes and a trailing colon, and any
-    /// characters requiring escaping in JSON have been escaped.  Used by the schema extensions
-    /// that cache a member's serialized key; see ``MemberNameExtension`` & ``JSONNameExtension``.
-    /// - Parameter name: The key name to be encoded.
+    /// The returned bytes include a leading comma, the enclosing double-quotes and a trailing colon, and
+    /// any characters requiring escaping in JSON have been escaped.  Used to create the keys that are
+    /// stored in ``StructureKeysExtension``.
+    /// - Parameter name: The key name to be encoded.  If `nil`, only the comma is returned.
     /// - Returns: The UTF-8 bytes for the JSON representation of the key.
-    static func writeKey(name: String) throws -> [UInt8] {
-        // Create a Serializer & use it to write the key to a JSON string,
-        // surrounded by double quotes.
-        let serializer = Serializer(usesJSONNameTrait: false)
-        try serializer.writeString(Smithy.Prelude.stringSchema, name)
+    static func writeKey(name: String?) throws -> [UInt8] {
+        guard let name else { return [comma] }
 
-        // Append a colon to the end, then copy the bytes to a new array that is only as large as needed.
-        // The copy is made from a buffer pointer because creating an array from another array doesn't
-        // copy; the key would share, and keep alive, the serializer's much larger buffer.
-        serializer._data.append(Self.colon)
+        // Create a Serializer & use it to write the key to a JSON string, surrounded by double quotes.
+        let serializer = Serializer(usesJSONNameTrait: false)
+        serializer._data.append(comma)
+        serializer.append(string: name)
+        serializer._data.append(colon)
+
+        // Copy the bytes to a new array that is only as large as needed.  The copy is made from a buffer
+        // pointer because creating an array from another array doesn't copy; the key would share, and
+        // keep alive, the serializer's much larger buffer.
         return serializer._data.withUnsafeBufferPointer { [UInt8]($0) }
     }
 }

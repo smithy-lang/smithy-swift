@@ -271,6 +271,68 @@ final class SerializerTests: XCTestCase {
         XCTAssertEqual(json, "{\"epochSecondsTimestamp\":\(epochSeconds)}")
     }
 
+    func test_writeTimestamp_writesWholeEpochSeconds() throws {
+        for (seconds, expected) in [(1783618892.0, "1783618892.0"), (-1.0, "-1.0"), (0.0, "0.0"), (-0.0, "0.0")] {
+            let subject = SmithyJSON.Serializer(usesJSONNameTrait: false)
+            try subject.writeTimestamp(Prelude.timestampSchema, Date(timeIntervalSince1970: seconds))
+            XCTAssertEqual(try subject.data, Data(expected.utf8))
+        }
+    }
+
+    // MARK: - values compared with the standard library
+
+    func test_writeString_escapesACharacterAtAnyPosition() throws {
+        // Strings are scanned eight bytes at a time, so try every position in strings of various lengths
+        let escapes = ["\"": #"\""#, "\\": #"\\"#, "\n": #"\n"#, "\u{0}": #"\u0000"#, "\u{1F}": #"\u001f"#]
+        for (character, escaped) in escapes {
+            for prefix in 0...17 {
+                for suffix in 0...17 {
+                    // The characters around the escaped one are those next to the ones that need escaping
+                    let before = String(String(repeating: " !#[]\u{7F}é", count: 3).prefix(prefix))
+                    let after = String(String(repeating: "é\u{7F}][#! ", count: 3).prefix(suffix))
+                    let subject = SmithyJSON.Serializer(usesJSONNameTrait: false)
+                    try subject.writeString(Prelude.stringSchema, before + character + after + character)
+                    let expected = "\"" + before + escaped + after + escaped + "\""
+                    XCTAssertEqual(try subject.data, Data(expected.utf8))
+                }
+            }
+        }
+    }
+
+    func test_writeInteger_writesTheSameDigitsAsDescription() throws {
+        let values: [Int64] = [.min, .min + 1, -100, -10, -9, -1, 0, 1, 9, 10, 99, 100, 12_345, .max - 1, .max]
+        for value in values {
+            let subject = SmithyJSON.Serializer(usesJSONNameTrait: false)
+            try subject.writeList(Prelude.documentSchema, [value]) { value, serializer in
+                try serializer.writeLong(Prelude.longSchema, value)
+                try serializer.writeInteger(Prelude.integerSchema, Int32(truncatingIfNeeded: value))
+                try serializer.writeShort(Prelude.shortSchema, Int16(truncatingIfNeeded: value))
+                try serializer.writeByte(Prelude.byteSchema, Int8(truncatingIfNeeded: value))
+            }
+            let expected = "[\(value),\(Int32(truncatingIfNeeded: value))," +
+                "\(Int16(truncatingIfNeeded: value)),\(Int8(truncatingIfNeeded: value))]"
+            XCTAssertEqual(try subject.data, Data(expected.utf8))
+        }
+    }
+
+    func test_writeFloatingPoint_writesTheSameDigitsAsDescription() throws {
+        // Includes the values around the limits where whole numbers stop being written as integers
+        let limits = [0x1p22, 0x1p23, 0x1p24, 0x1p51, 0x1p52, 0x1p53, 0x1p54, 0x1p63, 0x1p64]
+        let values = limits.flatMap { [$0.nextDown, $0 - 1, $0, $0 + 1, $0.nextUp] } +
+            [0, 0.1, 0.5, 1, 1.5, 100, 1e-5, 1e15, 1e16, 1e17, 1e21, 1783618892, 1783618892.951, .pi] +
+            [.leastNonzeroMagnitude, .leastNormalMagnitude, .greatestFiniteMagnitude]
+        for value in values.flatMap({ [$0, -$0] }) {
+            let double = SmithyJSON.Serializer(usesJSONNameTrait: false)
+            try double.writeDouble(Prelude.doubleSchema, value)
+            XCTAssertEqual(try double.data, Data(value.description.utf8))
+
+            guard Float(value).isFinite else { continue }
+            let float = SmithyJSON.Serializer(usesJSONNameTrait: false)
+            try float.writeFloat(Prelude.floatSchema, Float(value))
+            XCTAssertEqual(try float.data, Data(Float(value).description.utf8))
+        }
+    }
+
     // MARK: - null
 
     func test_writeNull_writesNull() throws {
@@ -358,6 +420,17 @@ final class SerializerTests: XCTestCase {
         // Structure members do serialize in determinate order, based on how the structure's
         // members are ordered in the schema
         XCTAssertEqual(json, #"{"structure":{"a":"123","b":456,"c":true}}"#)
+    }
+
+    func test_writeStructure_writesMembersThatFollowANestedStructure() throws {
+        // The keys for the outer structure must be used again after the nested structures are written
+        let subject = SmithyJSON.Serializer(usesJSONNameTrait: false)
+
+        let input = SerdeOperationInput(double: 1.5, string: "x", structure: .init(a: "1", b: 2), union: .x("3"))
+        try input.serialize(subject)
+
+        let json = try JSONSerialization.jsonObject(with: try XCTUnwrap(try subject.data)) as? NSDictionary
+        XCTAssertEqual(json, ["double": 1.5, "string": "x", "structure": ["a": "1", "b": 2], "union": ["x": "3"]])
     }
 
     // MARK: - unions

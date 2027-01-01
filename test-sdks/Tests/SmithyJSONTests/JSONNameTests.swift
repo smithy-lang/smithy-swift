@@ -28,9 +28,8 @@ final class JSONNameTests: XCTestCase {
         XCTAssertEqual(data, Data(#"{"modified":"abc"}"#.utf8))
     }
 
-    // A member with no jsonName trait falls back to the member name in both modes.  The enabled
-    // mode reaches that fallback through JSONNameExtension, a separate type from the one the
-    // disabled mode uses, so both modes are covered here.
+    // A member with no jsonName trait falls back to the member name in both modes.  Each mode reads a
+    // separate stored key, so both modes are covered here.
 
     func test_jsonNameSerialize_serializesMemberNameWithoutJSONNameTraitWhenEnabled() throws {
         let subject = Serializer(usesJSONNameTrait: true)
@@ -66,11 +65,10 @@ final class JSONNameTests: XCTestCase {
 
     // MARK: - Cached member name reuse
 
-    // Member schemas are static & shared, and the serializer caches a member's serialized JSON key
-    // on the schema the first time that member is written.  Each mode caches into its own schema
-    // extension - JSONNameExtension when `usesJSONNameTrait` is enabled, MemberNameExtension when
-    // it is disabled - so the value used by whichever serializer writes first must not affect the
-    // output of any later serializer using the other setting.
+    // Schemas are static & shared, and the serializer caches the serialized JSON keys for a structure's
+    // members on its schema the first time that structure is written.  StructureKeysExtension holds the
+    // keys for both settings of `usesJSONNameTrait`, so the setting used by whichever serializer writes
+    // first must not affect the output of any later serializer using the other setting.
 
     func test_jsonNameSerialize_doesNotLetADisabledSerializerPoisonTheCacheForAnEnabledOne() throws {
         let input = JSONNameMembersInput(original: "abc")
@@ -114,8 +112,8 @@ final class JSONNameTests: XCTestCase {
     }
 
     func test_jsonNameSerialize_doesNotLetTheModesPoisonEachOtherForAnUntraitedMember() throws {
-        // Both modes resolve an untraited member to the same key, but by way of different
-        // extensions.  Populate the cache in each order to confirm neither affects the other.
+        // Both modes resolve an untraited member to the same key.  Alternate between the modes to
+        // confirm that neither affects the other.
         let input = JSONNameMembersInput(unmodified: "abc")
         let expected = Data(#"{"unmodified":"abc"}"#.utf8)
 
@@ -123,24 +121,24 @@ final class JSONNameTests: XCTestCase {
         try input.serialize(first)
         XCTAssertEqual(try first.data, expected)
 
-        // Reads back with the other mode, whose extension is still unpopulated.
+        // Reads back with the other mode.
         let second = Serializer(usesJSONNameTrait: true)
         try input.serialize(second)
         XCTAssertEqual(try second.data, expected)
 
-        // Both extensions are now cached; confirm each still serves the right key.
+        // Confirm that the first mode still uses the right key.
         let third = Serializer(usesJSONNameTrait: false)
         try input.serialize(third)
         XCTAssertEqual(try third.data, expected)
     }
 
-    // MARK: - Escaping of cached member names
+    // MARK: - Escaping of member names
 
-    // The cached key is built by running the name through the serializer's own string writer, so
+    // A key is built by running the name through the serializer's own string writer, so
     // names containing characters that JSON requires be escaped must come back escaped.  No model
     // in the test SDKs uses such a jsonName, so build the member schema directly.
 
-    func test_jsonNameSerialize_escapesSpecialCharactersInACachedJSONName() throws {
+    func test_jsonNameSerialize_escapesSpecialCharactersInAJSONName() throws {
         let member = Schema(
             id: .init("ns.test", "Struct", "plainName"),
             type: .string,
@@ -149,17 +147,21 @@ final class JSONNameTests: XCTestCase {
             index: 0
         )
 
-        // Serialize twice: the first write computes & caches the key, the second reads it back.
-        for _ in 0..<2 {
-            let subject = Serializer(usesJSONNameTrait: true)
-            try subject.writeString(member, "v")
-            XCTAssertEqual(try subject.data, Data(#""we\"ird\\na\tme":"v""#.utf8))
-        }
+        // Write the member on its own, not as part of a structure, so its keys are not cached.
+        let enabled = Serializer(usesJSONNameTrait: true)
+        try enabled.writeString(member, "v")
+        XCTAssertEqual(try enabled.data, Data(#""we\"ird\\na\tme":"v""#.utf8))
 
-        // The member name itself needs no escaping, and must be unaffected by the above.
-        let subject = Serializer(usesJSONNameTrait: false)
-        try subject.writeString(member, "v")
-        XCTAssertEqual(try subject.data, Data(#""plainName":"v""#.utf8))
+        // The member name itself needs no escaping.
+        let disabled = Serializer(usesJSONNameTrait: false)
+        try disabled.writeString(member, "v")
+        XCTAssertEqual(try disabled.data, Data(#""plainName":"v""#.utf8))
+
+        // The keys that are cached for a structure are escaped in the same way.
+        let structure = Schema(id: .init("ns.test", "Struct"), type: .structure, members: [member])
+        let keys = try XCTUnwrap(StructureKeysExtension(schema: structure).members.first)
+        XCTAssertEqual(keys.jsonName, Array(#","we\"ird\\na\tme":"#.utf8))
+        XCTAssertEqual(keys.memberName, Array(#","plainName":"#.utf8))
     }
 
     // MARK: - Size of cached member names
@@ -168,19 +170,25 @@ final class JSONNameTests: XCTestCase {
     // must not hold on to the large buffer of the serializer that was used to create it.
 
     func test_cachedMemberName_doesNotRetainTheSerializersBuffer() throws {
-        let member = Schema(id: .init("ns.test", "Struct", "plainName"), type: .string, containerType: .structure)
+        let trait = try JSONNameTrait(node: .string("jsonName"))
+        let member = Schema(
+            id: .init("ns.test", "Struct", "plainName"),
+            type: .string,
+            traits: TraitCollection(traits: [trait]),
+            containerType: .structure,
+            index: 0
+        )
+        let structure = Schema(id: .init("ns.test", "Struct"), type: .structure, members: [member])
 
-        let memberNameKey = try XCTUnwrap(MemberNameExtension(schema: member).name)
-        XCTAssertEqual(memberNameKey, Array(#""plainName":"#.utf8))
-        XCTAssertLessThan(memberNameKey.capacity, 128)
-
-        let jsonNameKey = try XCTUnwrap(JSONNameExtension(schema: member).name)
-        XCTAssertEqual(jsonNameKey, Array(#""plainName":"#.utf8))
-        XCTAssertLessThan(jsonNameKey.capacity, 128)
+        let keys = try XCTUnwrap(StructureKeysExtension(schema: structure).members.first)
+        XCTAssertEqual(keys.memberName, Array(#","plainName":"#.utf8))
+        XCTAssertLessThan(keys.memberName.capacity, 128)
+        XCTAssertEqual(keys.jsonName, Array(#","jsonName":"#.utf8))
+        XCTAssertLessThan(keys.jsonName.capacity, 128)
     }
 
     func test_jsonNameSerialize_isThreadSafeWhenBothModesRaceToPopulateTheCache() throws {
-        // Both modes race to create & store the cached key on the same shared member schema.
+        // Both modes race to create & store the cached keys on the same shared structure schema.
         // Every serialization must still produce the key matching its own setting.
         let expectedWithJSONName = Data(#"{"modified":"abc"}"#.utf8)
         let expectedWithoutJSONName = Data(#"{"original":"abc"}"#.utf8)
