@@ -64,6 +64,30 @@ final class ClientSideRateLimiterTests: XCTestCase {
         await runTest(testSteps: testSteps)
     }
 
+    // MARK: - Default clock
+
+    /// The rate limiter measures elapsed time by subtracting one clock reading from another,
+    /// so its default clock must be one that setting the system clock does not move.
+    func test_defaultClock_isMonotonic() async throws {
+        subject = ClientSideRateLimiter()
+        let before = Self.monotonicTime()
+        // Stores a reading of the limiter's own clock in `lastTimestamp`.
+        await subject.setTokenBucketForTesting(fillRate: 1.0, capacity: 1.0)
+        let lastTimestamp = await subject.lastTimestamp
+        let after = Self.monotonicTime()
+        let reading = try XCTUnwrap(lastTimestamp)
+        XCTAssertTrue(
+            (before...after).contains(reading),
+            "The default clock read \(reading) s, outside the monotonic readings \(before) s to \(after) s taken around it."
+        )
+    }
+
+    private static func monotonicTime() -> TimeInterval {
+        var now = timespec()
+        clock_gettime(CLOCK_MONOTONIC_RAW, &now)
+        return TimeInterval(now.tv_sec) + TimeInterval(now.tv_nsec) * 1.0E-9
+    }
+
     private func runTest(testSteps: [TestStep]) async {
         await subject.calculateTimeWindow()
         var lastCalculatedRate: TimeInterval = 0.0
